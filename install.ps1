@@ -28,7 +28,7 @@ if (Test-Path (Join-Path $InstallDir ".git")) {
 
 Write-Host "Installing dependencies..."
 Push-Location $InstallDir
-npm install --no-audit --no-fund
+npm install --omit=dev --no-audit --no-fund
 
 Write-Host "Linking global 'kynovue' command..."
 npm link

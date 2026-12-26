@@ -29,10 +29,28 @@ fi
 
 echo "Installing dependencies..."
 cd "$INSTALL_DIR"
-npm install --no-audit --no-fund
+npm install --omit=dev --no-audit --no-fund
 
 echo "Linking global 'kynovue' command..."
-npm link || sudo npm link
+chmod +x "$INSTALL_DIR/cli/index.js"
+npm link || sudo npm link || true
+
+# Ensure 'kynovue' is directly on PATH even if npm's global bin dir isn't
+if ! command -v kynovue >/dev/null 2>&1; then
+  NPM_BIN="$(npm prefix -g 2>/dev/null)/bin"
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$INSTALL_DIR/cli/index.js" "$HOME/.local/bin/kynovue"
+  echo "Linked $HOME/.local/bin/kynovue -> $INSTALL_DIR/cli/index.js"
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *)
+      echo ""
+      echo "Note: Add ~/.local/bin to your PATH to run 'kynovue' from anywhere:"
+      echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+      [ -n "$NPM_BIN" ] && echo "  (or add $NPM_BIN to your PATH)"
+      ;;
+  esac
+fi
 
 echo ""
 echo "  Done! Run 'kynovue' in any terminal to launch."

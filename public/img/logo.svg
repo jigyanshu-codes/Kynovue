@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 44">
+  <defs>
+    <clipPath id="kvBaseCurve">
+      <path d="M0 0 H36 V41.2 Q18 38.4 0 41.2 Z"/>
+    </clipPath>
+    <linearGradient id="kvBackArm" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e50914"/>
+      <stop offset="55%" stop-color="#b20710"/>
+      <stop offset="100%" stop-color="#83040a"/>
+    </linearGradient>
+    <linearGradient id="kvStem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e50914"/>
+      <stop offset="50%" stop-color="#c40812"/>
+      <stop offset="100%" stop-color="#9e060e"/>
+    </linearGradient>
+    <linearGradient id="kvFrontLeg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff1f29"/>
+      <stop offset="45%" stop-color="#e50914"/>
+      <stop offset="100%" stop-color="#c80710"/>
+    </linearGradient>
+    <linearGradient id="kvFoldShadow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#kvBaseCurve)">
+    <!-- Back ribbon: upper diagonal arm -->
+    <polygon points="23.4,3 32,3 14.4,24.4 6.2,24.4" fill="url(#kvBackArm)"/>
+    <!-- Shadow cast onto upper arm at spine crease -->
+    <polygon points="11.8,17.2 15.6,17.2 14.4,24.4 11.8,24.4" fill="url(#kvFoldShadow)"/>
+    <!-- Left vertical spine -->
+    <rect x="4" y="3" width="7.8" height="39" fill="url(#kvStem)"/>
+    <!-- Subtle shadow cast onto spine behind front leg -->
+    <polygon points="4,21.5 11.8,16.5 11.8,31.5 4,26.5" fill="url(#kvFoldShadow)"/>
+    <!-- Front folded ribbon: lower leg -->
+    <polygon points="9.6,21.2 15.8,15.6 32.4,42 23.4,42" fill="url(#kvFrontLeg)"/>
+  </g>
+</svg>

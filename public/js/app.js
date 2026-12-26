@@ -1,0 +1,1274 @@
+import { api } from './api.js';
+import { createLuckyMatcher } from './lucky.js';
+
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8V4z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>',
+  chevronDown: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  chevronLeft: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  chevronRight: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+  nMark: '<svg class="card-n-mark" viewBox="0 0 24 36" aria-hidden="true"><path d="M2 34V2h5.2l9.6 19.8V2H22v32h-5.2L7.2 14.2V34H2z" fill="#e50914"/></svg>'
+};
+
+const FEATURED_ROTATION = [
+  '81040344', // Squid Game
+  '82647423', // Spider-Man: Brand New Day
+  '82131939', // Mahavatar Narsimha
+  '81767887', // Godzilla x Kong: The New Empire
+  '81231974', // Wednesday
+  '81726031', // Kalki 2898 AD
+  '80057281', // Stranger Things
+  '81436990', // Animal
+  '70143836', // Breaking Bad
+  '80233862'  // The Nun
+];
+
+const state = {
+  catalog: null,
+  filter: 'all', // 'all' | 't' | 'm' | 'new' | 'mylist'
+  myList: new Set(JSON.parse(localStorage.getItem('nm_mylist') || '[]')),
+  miniCache: new Map(),
+  featuredCache: new Map(),
+  activeTitle: null,
+  featuredIdx: 0,
+  heroHover: false
+};
+
+const els = {
+  header: document.getElementById('mainHeader'),
+  profileWrap: document.getElementById('profileWrap'),
+  profileChip: document.getElementById('profileChip'),
+  profileMenu: document.getElementById('profileMenu'),
+  openLuckyBtn: document.getElementById('openLuckyBtn'),
+  profileMyListBtn: document.getElementById('profileMyListBtn'),
+  profileListCount: document.getElementById('profileListCount'),
+  profileLangPills: document.getElementById('profileLangPills'),
+  profileStatusText: document.getElementById('profileStatusText'),
+  luckyModal: document.getElementById('luckyModal'),
+  luckyCloseBtn: document.getElementById('luckyCloseBtn'),
+  luckyLiveCount: document.getElementById('luckyLiveCount'),
+  luckyQuizView: document.getElementById('luckyQuizView'),
+  luckyQuestions: document.getElementById('luckyQuestions'),
+  luckyResultsView: document.getElementById('luckyResultsView'),
+  luckyBackBtn: document.getElementById('luckyBackBtn'),
+  luckySpinBtn: document.getElementById('luckySpinBtn'),
+  luckyHeroPick: document.getElementById('luckyHeroPick'),
+  luckyRunnerGrid: document.getElementById('luckyRunnerGrid'),
+  luckyFooter: document.getElementById('luckyFooter'),
+  luckySelectionSummary: document.getElementById('luckySelectionSummary'),
+  luckyResetBtn: document.getElementById('luckyResetBtn'),
+  luckyRandomizeBtn: document.getElementById('luckyRandomizeBtn'),
+  luckyFindBtn: document.getElementById('luckyFindBtn'),
+  navTabs: document.getElementById('navTabs'),
+  searchBox: document.getElementById('searchBox'),
+  searchToggle: document.getElementById('searchToggle'),
+  searchInput: document.getElementById('searchInput'),
+  searchClear: document.getElementById('searchClear'),
+  searchDropdown: document.getElementById('searchDropdown'),
+  billboard: document.getElementById('billboard'),
+  heroSkeleton: document.getElementById('heroSkeleton'),
+  billboardImg: document.getElementById('billboardImg'),
+  billboardBadge: document.getElementById('billboardBadge'),
+  billboardLogo: document.getElementById('billboardLogo'),
+  billboardTitle: document.getElementById('billboardTitle'),
+  billboardMeta: document.getElementById('billboardMeta'),
+  billboardDesc: document.getElementById('billboardDesc'),
+  billboardPlayBtn: document.getElementById('billboardPlayBtn'),
+  billboardInfoBtn: document.getElementById('billboardInfoBtn'),
+  billboardPrev: document.getElementById('billboardPrev'),
+  billboardNext: document.getElementById('billboardNext'),
+  billboardDots: document.getElementById('billboardDots'),
+  billboardMaturity: document.getElementById('billboardMaturity'),
+  rowsContainer: document.getElementById('rowsContainer'),
+  exploreOverlay: document.getElementById('exploreOverlay'),
+  exploreTitle: document.getElementById('exploreTitle'),
+  exploreFilters: document.getElementById('exploreFilters'),
+  exploreClose: document.getElementById('exploreClose'),
+  exploreGrid: document.getElementById('exploreGrid'),
+  searchOverlay: document.getElementById('searchOverlay'),
+  searchKeypad: document.getElementById('searchKeypad'),
+  searchSuggestions: document.getElementById('searchSuggestions'),
+  searchOverlayInput: document.getElementById('searchOverlayInput'),
+  searchLiveCount: document.getElementById('searchLiveCount'),
+  searchOverlayClose: document.getElementById('searchOverlayClose'),
+  searchResultsGrid: document.getElementById('searchResultsGrid'),
+  detailModal: document.getElementById('detailModal'),
+  modalClose: document.getElementById('modalClose'),
+  modalBackdrop: document.getElementById('modalBackdrop'),
+  modalNType: document.getElementById('modalNType'),
+  modalLogo: document.getElementById('modalLogo'),
+  modalTitle: document.getElementById('modalTitle'),
+  modalPlayBtn: document.getElementById('modalPlayBtn'),
+  modalWatchlistBtn: document.getElementById('modalWatchlistBtn'),
+  modalMetaRow: document.getElementById('modalMetaRow'),
+  modalStreamNotice: document.getElementById('modalStreamNotice'),
+  modalDesc: document.getElementById('modalDesc'),
+  modalLangList: document.getElementById('modalLangList'),
+  modalSideMeta: document.getElementById('modalSideMeta'),
+  episodesSection: document.getElementById('episodesSection'),
+  seasonSelect: document.getElementById('seasonSelect'),
+  episodesList: document.getElementById('episodesList'),
+  relatedSection: document.getElementById('relatedSection'),
+  relatedGrid: document.getElementById('relatedGrid')
+};
+
+function saveMyList() {
+  localStorage.setItem('nm_mylist', JSON.stringify([...state.myList]));
+}
+
+function toggleMyList(id) {
+  const key = String(id);
+  if (state.myList.has(key)) state.myList.delete(key);
+  else state.myList.add(key);
+  saveMyList();
+  document.querySelectorAll(`[data-watchlist-id="${CSS.escape(key)}"]`).forEach((btn) => {
+    const saved = state.myList.has(key);
+    btn.innerHTML = saved ? ICONS.check : ICONS.plus;
+    btn.classList.toggle('active', saved);
+    btn.title = saved ? 'Remove from My List' : 'Add to My List';
+  });
+  updateWatchlistButton();
+  if (state.filter === 'mylist') renderRows();
+}
+
+window.addEventListener('pageshow', () => {
+  document.body.classList.remove('page-leaving');
+});
+
+function openPlayer(videoId) {
+  document.body.classList.add('page-leaving');
+  setTimeout(() => {
+    window.location.href = `/player?id=${encodeURIComponent(videoId)}`;
+  }, 190);
+}
+
+async function playItemDirectly(item) {
+  if (item.id === '81040344') {
+    openPlayer('81262746');
+    return;
+  }
+  if (item.type === 't') {
+    try {
+      const details = await api.getTitle(item.id);
+      if (details?.episodes?.[0]?.id) {
+        openPlayer(details.episodes[0].id);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  openPlayer(item.id);
+}
+
+function renderBillboardDots() {
+  if (!els.billboardDots) return;
+  els.billboardDots.innerHTML = '';
+  FEATURED_ROTATION.forEach((fid, idx) => {
+    const dot = document.createElement('button');
+    dot.className = `billboard-dot${idx === state.featuredIdx ? ' active' : ''}`;
+    dot.ariaLabel = `Spotlight ${idx + 1}`;
+    dot.onclick = () => selectBillboardIndex(idx);
+    els.billboardDots.appendChild(dot);
+  });
+}
+
+function applyTitleLogo(imgEl, textEl, logoUrl, titleText) {
+  const safeTitle = titleText || '';
+  if (textEl) textEl.textContent = safeTitle;
+  if (!imgEl) {
+    textEl?.classList.toggle('hide', !safeTitle);
+    return;
+  }
+  if (!logoUrl) {
+    imgEl.onload = null;
+    imgEl.onerror = null;
+    imgEl.classList.add('hide');
+    imgEl.removeAttribute('src');
+    textEl?.classList.toggle('hide', !safeTitle);
+    return;
+  }
+  // Keep text visible only until logo fails or immediately swap once logo finishes loading
+  textEl?.classList.toggle('hide', !safeTitle);
+  imgEl.classList.add('hide');
+  imgEl.alt = safeTitle;
+  imgEl.onload = () => {
+    imgEl.classList.remove('hide');
+    textEl?.classList.add('hide');
+  };
+  imgEl.onerror = () => {
+    imgEl.onload = null;
+    imgEl.onerror = null;
+    imgEl.classList.add('hide');
+    textEl?.classList.toggle('hide', !safeTitle);
+  };
+  imgEl.src = logoUrl;
+}
+
+function renderBillboard(featured) {
+  if (!featured) return;
+  const heroBg = featured.cleanBackdrop || featured.backdrop || featured.poster;
+  els.billboardImg.classList.add('fading');
+  els.billboardImg.onload = () => els.billboardImg.classList.remove('fading');
+  els.billboardImg.onerror = () => {
+    els.billboardImg.onerror = null;
+    els.billboardImg.classList.remove('fading');
+    els.billboardImg.src = featured.backdrop || `/api/backdrop/${encodeURIComponent(featured.id)}.svg`;
+  };
+  els.billboardImg.src = heroBg;
+  els.billboardBadge.textContent = featured.type === 't' ? 'SERIES' : 'FILM';
+  applyTitleLogo(els.billboardLogo, els.billboardTitle, featured.logo, featured.title || 'Featured');
+  els.billboardMeta.textContent = [featured.year, featured.runtime, featured.genre]
+    .filter(Boolean)
+    .join('  •  ');
+  els.billboardDesc.textContent = featured.desc || '';
+  els.billboardMaturity.textContent = featured.ua || 'U/A 16+';
+  const rankEl = document.getElementById('billboardRankText');
+  if (rankEl) rankEl.textContent = featured.type === 't' ? 'Series Spotlight' : 'Movie Spotlight';
+  const contentBox = els.billboard?.querySelector('.billboard-content');
+  if (contentBox) {
+    contentBox.classList.remove('is-revealing');
+    void contentBox.offsetWidth;
+    contentBox.classList.add('is-revealing');
+  }
+  els.billboardPlayBtn.onclick = () => openPlayer(featured.playId || featured.id);
+  els.billboardInfoBtn.onclick = () => openTitleModal(featured.id, els.billboardInfoBtn);
+  renderBillboardDots();
+}
+
+async function selectBillboardIndex(idx) {
+  const len = FEATURED_ROTATION.length;
+  state.featuredIdx = ((idx % len) + len) % len;
+  const nextId = FEATURED_ROTATION[state.featuredIdx];
+  try {
+    let d = state.featuredCache.get(nextId);
+    if (!d) {
+      d = await api.getTitle(nextId);
+      state.featuredCache.set(nextId, d);
+    }
+    renderBillboard({
+      id: nextId,
+      playId: d.type === 't' && d.episodes?.[0]?.id ? d.episodes[0].id : nextId,
+      title: d.title,
+      year: d.year,
+      ua: d.ua,
+      runtime: d.runtime,
+      genre: d.genre,
+      desc: d.desc,
+      type: d.type,
+      poster: d.poster,
+      backdrop: d.backdrop,
+      cleanBackdrop: d.cleanBackdrop,
+      logo: d.logo
+    });
+  } catch {
+    // ignore spotlight fetch errors
+  }
+}
+
+function cycleBillboard(delta = 1) {
+  return selectBillboardIndex(state.featuredIdx + delta);
+}
+
+function getContinueWatchingItems() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('kv_history') || '[]');
+    return Array.isArray(raw) ? raw.filter((x) => x && x.id) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getFilteredRows() {
+  const baseRows = (state.catalog?.rows || []).filter((r) => !/^continue watching/i.test(r.title || ''));
+  const cwItems = getContinueWatchingItems();
+  const cwRow = cwItems.length > 0 ? [{ title: 'Continue Watching for You', items: cwItems }] : [];
+  const rows = [...cwRow, ...baseRows];
+  if (state.filter === 'all') return rows;
+  if (state.filter === 'new') {
+    return rows.filter((r) => /new|top 10|continue/i.test(r.title));
+  }
+
+  if (state.filter === 'mylist') {
+    const allItemsMap = new Map();
+    for (const row of rows) {
+      for (const item of row.items) {
+        if (!allItemsMap.has(item.id)) allItemsMap.set(item.id, item);
+      }
+    }
+    const saved = [...allItemsMap.values()].filter((item) => state.myList.has(String(item.id)));
+    return [{ title: 'My List', items: saved }];
+  }
+
+  // Keep multiple horizontal scrolling sections on Shows (t) and Movies (m) tabs
+  return rows
+    .map((row) => ({
+      title: row.title,
+      items: row.items.filter((item) => !item.type || item.type === state.filter)
+    }))
+    .filter((row) => row.items.length > 0);
+}
+
+function createRankSvg(rank) {
+  return `<svg class="top10-rank-svg" viewBox="0 0 110 150" aria-hidden="true">
+    <text x="52" y="136" text-anchor="middle" font-family="'Helvetica Neue', system-ui, sans-serif" font-size="136" font-weight="900" letter-spacing="-8" fill="#0d0d0d" stroke="#595959" stroke-width="4.5">${rank}</text>
+  </svg>`;
+}
+
+function formatQualityNumber(raw) {
+  if (!raw) return '';
+  const u = String(raw).trim().toUpperCase();
+  if (u === 'FHD' || u === 'FULL HD' || u.includes('1080')) return '1080';
+  if (u === 'HD' || u === 'MID HD' || u.includes('720')) return '720';
+  if (u === 'SD' || u === 'LOW HD' || u.includes('480')) return '480';
+  const m = u.match(/\d{3,4}/);
+  return m ? m[0] : raw;
+}
+
+function renderCardMeta(el, info) {
+  if (!info) return;
+  const resNum = formatQualityNumber(info.hdsd);
+  el.innerHTML = [
+    info.year ? `<span>${info.year}</span>` : '',
+    info.runtime ? `<span>${info.runtime}</span>` : '',
+    resNum ? `<span class="tag-pill">${resNum}</span>` : '',
+    info.ua ? `<span class="tag-pill">${info.ua}</span>` : ''
+  ].join('');
+}
+
+function createCard(item, opts = {}) {
+  const card = document.createElement('div');
+  card.className = 'title-card';
+  card.dataset.post = item.id;
+
+  const media = document.createElement('div');
+  media.className = 'card-media';
+
+  const img = document.createElement('img');
+  img.src = item.poster;
+  img.alt = item.title || '';
+  img.loading = 'lazy';
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = `/api/poster/${encodeURIComponent(item.id)}.svg`;
+  };
+  media.appendChild(img);
+
+  if (opts.showNMark) {
+    media.insertAdjacentHTML('beforeend', ICONS.nMark);
+  }
+  if (opts.isTop10) {
+    media.insertAdjacentHTML('beforeend', '<div class="card-top10-badge">TOP<br>10</div>');
+  }
+  if (opts.progressPct) {
+    media.insertAdjacentHTML(
+      'beforeend',
+      `<div class="card-progress-track"><div class="card-progress-fill" style="width:${opts.progressPct}%"></div></div>`
+    );
+  }
+
+  const caption = document.createElement('div');
+  caption.className = 'title-card-caption';
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions-bar';
+
+  const playBtn = document.createElement('button');
+  playBtn.className = 'circle-icon-btn circle-play';
+  playBtn.innerHTML = ICONS.play;
+  playBtn.title = 'Play';
+  playBtn.ariaLabel = `Play ${item.title || 'title'}`;
+  playBtn.onclick = (e) => {
+    e.stopPropagation();
+    if (item.playId) openPlayer(item.playId);
+    else playItemDirectly(item);
+  };
+
+  const listBtn = document.createElement('button');
+  const saved = state.myList.has(String(item.id));
+  listBtn.className = `circle-icon-btn${saved ? ' active' : ''}`;
+  listBtn.dataset.watchlistId = String(item.id);
+  listBtn.innerHTML = saved ? ICONS.check : ICONS.plus;
+  listBtn.title = saved ? 'Remove from My List' : 'Add to My List';
+  listBtn.ariaLabel = listBtn.title;
+  listBtn.onclick = (e) => {
+    e.stopPropagation();
+    toggleMyList(item.id);
+  };
+
+  const infoBtn = document.createElement('button');
+  infoBtn.className = 'circle-icon-btn circle-info';
+  infoBtn.innerHTML = ICONS.chevronDown;
+  infoBtn.title = 'Episodes & Info';
+  infoBtn.ariaLabel = 'More Info';
+  infoBtn.onclick = (e) => {
+    e.stopPropagation();
+    openTitleModal(item.id, card);
+  };
+
+  actions.append(playBtn, listBtn, infoBtn);
+
+  media.appendChild(actions);
+
+  const name = document.createElement('div');
+  name.className = 'title-card-name';
+  name.textContent = item.title && !item.title.startsWith('Title #') ? item.title : '';
+
+  const mini = document.createElement('div');
+  mini.className = 'title-card-mini';
+  renderCardMeta(mini, item);
+
+  caption.append(name, mini);
+  card.append(media, caption);
+
+  if (!item.runtime && !item.ua) {
+    card.addEventListener('mouseenter', async () => {
+      if (state.miniCache.has(item.id)) {
+        renderCardMeta(mini, { ...item, ...state.miniCache.get(item.id) });
+        return;
+      }
+      try {
+        const info = await api.getMiniInfo(item.id);
+        state.miniCache.set(item.id, info);
+        renderCardMeta(mini, { ...item, ...info });
+      } catch {
+        // ignore hover errors
+      }
+    });
+  }
+
+  card.addEventListener('click', () => openTitleModal(item.id, card));
+  return card;
+}
+
+function renderRows() {
+  const rows = getFilteredRows();
+  els.rowsContainer.innerHTML = '';
+
+  if (rows.length === 0 || rows.every((r) => r.items.length === 0)) {
+    const empty = document.createElement('div');
+    empty.className = 'lolomo-row';
+    empty.innerHTML = '<div class="row-header-row"><h2 class="row-header-title">Nothing here yet — click + on any title to add it to My List.</h2></div>';
+    els.rowsContainer.appendChild(empty);
+    return;
+  }
+
+  for (const row of rows) {
+    if (row.items.length === 0) continue;
+    const section = document.createElement('div');
+    section.className = 'lolomo-row';
+
+    const headerRow = document.createElement('div');
+    headerRow.className = 'row-header-row';
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'row-header-title';
+    titleEl.textContent = row.title;
+    const exploreEl = document.createElement('span');
+    exploreEl.className = 'row-explore';
+    exploreEl.textContent = 'Explore All ›';
+    headerRow.append(titleEl, exploreEl);
+    headerRow.onclick = () => openExploreOverlay(row);
+
+    const slider = document.createElement('div');
+    slider.className = 'slider';
+
+    const prevBtn = document.createElement('button');
+    prevBtn.className = 'slider-handle handle-prev';
+    prevBtn.innerHTML = ICONS.chevronLeft;
+    prevBtn.ariaLabel = 'Previous';
+
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'slider-handle handle-next';
+    nextBtn.innerHTML = ICONS.chevronRight;
+    nextBtn.ariaLabel = 'Next';
+
+    const track = document.createElement('div');
+    track.className = 'slider-content';
+
+    const isTop10Row = /top 10/i.test(row.title);
+    const isContinueRow = /continue watching/i.test(row.title);
+    const isOriginalRow = /only on netflix|new on netflix/i.test(row.title);
+
+    row.items.forEach((item, idx) => {
+      const progressPct = isContinueRow ? (item.progressPct || 10) : 0;
+      const card = createCard(item, {
+        isTop10: isTop10Row,
+        showNMark: isOriginalRow && idx % 2 === 0,
+        progressPct
+      });
+      if (isTop10Row && idx < 10) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'top10-item';
+        wrapper.insertAdjacentHTML('beforeend', createRankSvg(idx + 1));
+        wrapper.appendChild(card);
+        track.appendChild(wrapper);
+      } else {
+        track.appendChild(card);
+      }
+    });
+
+    prevBtn.onclick = () => track.scrollBy({ left: -track.clientWidth * 0.85, behavior: 'smooth' });
+    nextBtn.onclick = () => track.scrollBy({ left: track.clientWidth * 0.85, behavior: 'smooth' });
+
+    slider.append(prevBtn, track, nextBtn);
+    section.append(headerRow, slider);
+    els.rowsContainer.appendChild(section);
+  }
+}
+
+function setModalOriginVars(sourceEl) {
+  const modalCard = els.detailModal?.querySelector('.modal-card');
+  if (!modalCard) return;
+  const el = sourceEl && typeof sourceEl.getBoundingClientRect === 'function' ? sourceEl : null;
+  if (!el) {
+    modalCard.style.setProperty('--mx', '0px');
+    modalCard.style.setProperty('--my', '24px');
+    modalCard.style.setProperty('--ms', '0.92');
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const dx = Math.max(-280, Math.min(280, (rect.left + rect.width / 2) - vw / 2));
+  const dy = Math.max(-220, Math.min(260, (rect.top + rect.height / 2) - Math.min(vh * 0.44, 340)));
+  const scale = Math.max(0.42, Math.min(0.84, rect.width / Math.min(880, vw - 32)));
+  modalCard.style.setProperty('--mx', `${Math.round(dx)}px`);
+  modalCard.style.setProperty('--my', `${Math.round(dy)}px`);
+  modalCard.style.setProperty('--ms', scale.toFixed(3));
+}
+
+async function openTitleModal(id, sourceEl = null) {
+  setModalOriginVars(sourceEl);
+  els.modalStreamNotice?.classList.add('hide');
+  try {
+    const data = await api.getTitle(id);
+    state.activeTitle = { id: String(id), data };
+
+    els.modalBackdrop.onerror = () => {
+      els.modalBackdrop.onerror = null;
+      els.modalBackdrop.src = data.backdrop || `/api/backdrop/${encodeURIComponent(id)}.svg`;
+    };
+    els.modalBackdrop.src = data.cleanBackdrop || data.backdrop || data.poster || `/api/backdrop/${id}.svg`;
+    els.modalNType.textContent = data.type === 't' ? 'SERIES' : 'FILM';
+
+    const cleanTitle = data.title && !/^(NetMirror )?Title #\d+$/.test(data.title) ? data.title : '';
+    applyTitleLogo(els.modalLogo, els.modalTitle, data.logo, cleanTitle);
+
+    const cleanDesc = data.desc || data.m_desc || '';
+    els.modalDesc.textContent = cleanDesc;
+    els.modalDesc.classList.toggle('hide', !cleanDesc);
+
+    const modalRes = formatQualityNumber(data.hdsd);
+    els.modalMetaRow.innerHTML = `
+      ${data.match ? `<span class="match-badge">${data.match}</span>` : ''}
+      ${data.year ? `<span>${data.year}</span>` : ''}
+      ${data.ua ? `<span class="tag-pill">${data.ua}</span>` : ''}
+      ${data.runtime ? `<span>${data.runtime}</span>` : ''}
+      ${modalRes ? `<span class="tag-pill">${modalRes}</span>` : ''}
+    `;
+
+    const sideLines = [];
+    if (data.cast) sideLines.push(`<div><strong>Cast:</strong> ${data.cast}</div>`);
+    if (data.genre) sideLines.push(`<div><strong>Genres:</strong> ${data.genre}</div>`);
+    if (data.thismovieis) sideLines.push(`<div><strong>This title is:</strong> ${data.thismovieis}</div>`);
+    if (data.creator) sideLines.push(`<div><strong>Creator:</strong> ${data.creator}</div>`);
+    if (data.director) sideLines.push(`<div><strong>Director:</strong> ${data.director}</div>`);
+    els.modalSideMeta.innerHTML = sideLines.join('');
+
+    renderLanguageChips(data.lang || [], data.d_lang);
+    updateWatchlistButton();
+
+    const firstPlayId =
+      data.type === 't' && data.episodes && data.episodes[0] ? data.episodes[0].id : String(id);
+    els.modalPlayBtn.onclick = () => openPlayer(firstPlayId);
+
+    api.checkPlaybackMode(firstPlayId).then((mode) => {
+      if (state.activeTitle?.id === String(id)) {
+        els.modalStreamNotice?.classList.toggle('hide', mode === 'cinema');
+      }
+    });
+
+    if (data.type === 't' && Array.isArray(data.season) && data.season.length > 0) {
+      const sortedSeasons = [...data.season].sort((a, b) => (Number(a.s) || 0) - (Number(b.s) || 0));
+      const seasonOne = sortedSeasons.find((s) => String(s.s) === '1') || sortedSeasons[0];
+      els.episodesSection.classList.remove('hide');
+      els.seasonSelect.innerHTML = sortedSeasons
+        .map(
+          (s) =>
+            `<option value="${s.id}" ${s.id === seasonOne.id ? 'selected' : ''}>Season ${s.s} (${s.ep} EP)</option>`
+        )
+        .join('');
+      els.seasonSelect.value = seasonOne.id;
+      renderEpisodes(data.episodes || []);
+    } else {
+      els.episodesSection.classList.add('hide');
+      els.episodesList.innerHTML = '';
+    }
+
+    if (Array.isArray(data.suggest) && data.suggest.length > 0) {
+      els.relatedSection.classList.remove('hide');
+      els.relatedGrid.innerHTML = '';
+      for (const rel of data.suggest) {
+        const card = document.createElement('div');
+        card.className = 'more-like-card';
+        const rawRelPoster = rel.poster || `https://imgcdn.kim/poster/341/${rel.id}.jpg`;
+        const relPoster = rawRelPoster.startsWith('https://imgcdn.kim/')
+          ? `/api/img?url=${encodeURIComponent(rawRelPoster)}&id=${encodeURIComponent(rel.id)}`
+          : rawRelPoster;
+        const relTitle = rel.title || [rel.y, rel.ua].filter(Boolean).join(' • ') || `Title #${rel.id}`;
+        const relDesc = rel.desc || rel.d || '';
+        card.innerHTML = `
+          <div class="more-like-media">
+            <img src="${relPoster}" alt="${relTitle}" onerror="this.onerror=null;this.src='/api/poster/${rel.id}.svg'">
+            ${rel.t ? `<span class="more-like-runtime">${rel.t}</span>` : ''}
+          </div>
+          <div class="more-like-body">
+            <h4>${relTitle}</h4>
+            <p>${relDesc}</p>
+          </div>
+        `;
+        card.onclick = () => openTitleModal(rel.id, card);
+        els.relatedGrid.appendChild(card);
+      }
+    } else {
+      els.relatedSection.classList.add('hide');
+    }
+
+    els.detailModal.classList.remove('hide');
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => {
+      els.detailModal.classList.add('is-open');
+    });
+  } catch (err) {
+    alert(`Failed to load title details: ${err.message}`);
+  }
+}
+
+function renderLanguageChips(langs, defaultLang) {
+  els.modalLangList.innerHTML = '';
+  for (const item of langs) {
+    const chip = document.createElement('button');
+    chip.className = `lang-chip${item.s === defaultLang ? ' active' : ''}`;
+    chip.textContent = item.l;
+    chip.onclick = async () => {
+      await api.setLanguage(item.s);
+      localStorage.setItem('lang', item.s);
+      [...els.modalLangList.children].forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+    };
+    els.modalLangList.appendChild(chip);
+  }
+}
+
+function renderEpisodes(episodes) {
+  els.episodesList.innerHTML = '';
+  for (const ep of episodes) {
+    const row = document.createElement('div');
+    row.className = 'episode-item';
+    const progress =
+      ep.complate && ep.complate !== '0'
+        ? `<progress max="100" class="ep-bar" value="${ep.complate}"></progress>`
+        : '';
+    row.innerHTML = `
+      <div class="episode-index">${ep.ep}</div>
+      <div class="episode-thumb">
+        <img src="${ep.img || `/api/img?url=${encodeURIComponent(`https://imgcdn.kim/epimg/150/${ep.id}.jpg`)}&id=${encodeURIComponent(state.activeTitle.id)}`}" alt="${ep.t}" onerror="this.onerror=null;this.src='/api/poster/${state.activeTitle.id}.svg'">
+        <div class="episode-play-overlay"><div class="episode-play-circle">${ICONS.play}</div></div>
+        ${progress}
+      </div>
+      <div>
+        <div class="episode-meta-top">
+          <span>${ep.t}</span>
+          <span>${ep.time || ''}</span>
+        </div>
+        <p class="episode-desc">${ep.ep_desc || ''}</p>
+      </div>
+    `;
+    row.onclick = () => openPlayer(ep.id);
+    els.episodesList.appendChild(row);
+  }
+}
+
+function updateWatchlistButton() {
+  if (!state.activeTitle) return;
+  const saved = state.myList.has(state.activeTitle.id);
+  els.modalWatchlistBtn.innerHTML = saved ? ICONS.check : ICONS.plus;
+  els.modalWatchlistBtn.classList.toggle('active', saved);
+  els.modalWatchlistBtn.title = saved ? 'Remove from My List' : 'Add to My List';
+}
+
+let exploreTimer = null;
+let activeExploreRow = null;
+let activeExploreType = 'all';
+
+function renderExploreGrid() {
+  if (!activeExploreRow || !els.exploreGrid) return;
+  const isTop10Row = /top 10/i.test(activeExploreRow.title);
+  const filtered = activeExploreRow.items.filter(
+    (item) => activeExploreType === 'all' || !item.type || item.type === activeExploreType
+  );
+  els.exploreGrid.innerHTML = '';
+
+  if (filtered.length === 0) {
+    els.exploreGrid.innerHTML = '<div class="search-tv-empty">No matching titles in this filter.</div>';
+    return;
+  }
+
+  filtered.forEach((item, idx) => {
+    const card = createCard(item, { isTop10: isTop10Row && activeExploreType === 'all' });
+    card.style.flex = 'initial';
+    card.style.width = '100%';
+    card.style.animation = `searchCardIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) ${Math.min(idx * 15, 180)}ms both`;
+    els.exploreGrid.appendChild(card);
+  });
+}
+
+function openExploreOverlay(row) {
+  if (!row) return;
+  activeExploreRow = row;
+  activeExploreType = 'all';
+  els.exploreTitle.textContent = row.title;
+  els.exploreFilters.querySelectorAll('.explore-filter-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.type === 'all');
+  });
+  renderExploreGrid();
+  clearTimeout(exploreTimer);
+  els.exploreOverlay.classList.remove('hide');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => {
+    els.exploreOverlay.classList.add('is-open');
+  });
+}
+
+function closeExploreOverlay() {
+  els.exploreOverlay.classList.remove('is-open');
+  clearTimeout(exploreTimer);
+  exploreTimer = setTimeout(() => {
+    els.exploreOverlay.classList.add('hide');
+    if (
+      els.detailModal.classList.contains('hide') &&
+      els.searchOverlay.classList.contains('hide') &&
+      els.luckyModal?.classList.contains('hide')
+    ) {
+      document.body.style.overflow = '';
+    }
+  }, 260);
+}
+
+let modalCloseTimer = null;
+function closeModal() {
+  els.detailModal.classList.remove('is-open');
+  clearTimeout(modalCloseTimer);
+  modalCloseTimer = setTimeout(() => {
+    els.detailModal.classList.add('hide');
+    if (
+      els.searchOverlay.classList.contains('hide') &&
+      els.exploreOverlay.classList.contains('hide') &&
+      els.luckyModal?.classList.contains('hide')
+    ) {
+      document.body.style.overflow = '';
+    }
+  }, 240);
+}
+
+// ── Netflix TV-Style Interactive Keyboard Search ──────────────────────────
+const VK_KEYS = 'abcdefghijklmnopqrstuvwxyz1234567890'.split('');
+const CURATED_SUGGESTIONS = [
+  'Squid Game',
+  'Stranger Things',
+  'Breaking Bad',
+  'Interstellar',
+  'Mahavatar Narsimha',
+  'Spider-Man',
+  'Wednesday',
+  'Godzilla',
+  'Animal',
+  'The Nun'
+];
+
+let overlaySearchTimer = null;
+let lastGridSignature = '';
+const keyFlashTimers = new WeakMap();
+
+function initVirtualKeyboard() {
+  if (!els.searchKeypad || els.searchKeypad.children.length > 0) return;
+  for (const ch of VK_KEYS) {
+    const btn = document.createElement('button');
+    btn.className = 'vk-key';
+    btn.dataset.key = ch;
+    btn.textContent = ch;
+    els.searchKeypad.appendChild(btn);
+  }
+  els.searchOverlay.querySelectorAll('.vk-key').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.key;
+      flashVirtualKey(k);
+      applyVirtualKeyInput(k);
+    });
+  });
+}
+
+function flashVirtualKey(rawKey) {
+  if (!els.searchOverlay) return;
+  const k = rawKey === ' ' ? ' ' : rawKey === 'Backspace' || rawKey === 'Clear' ? rawKey : String(rawKey || '').toLowerCase();
+  const btn = els.searchOverlay.querySelector(`.vk-key[data-key="${CSS.escape(k)}"]`);
+  if (!btn) return;
+  btn.classList.remove('is-pressed');
+  void btn.offsetWidth;
+  btn.classList.add('is-pressed');
+  clearTimeout(keyFlashTimers.get(btn));
+  keyFlashTimers.set(btn, setTimeout(() => btn.classList.remove('is-pressed'), 170));
+}
+
+function applyVirtualKeyInput(key) {
+  const input = els.searchOverlayInput;
+  if (!input) return;
+  if (key === 'Clear') {
+    input.value = '';
+  } else if (key === 'Backspace') {
+    input.value = input.value.slice(0, -1);
+  } else {
+    input.value += key;
+  }
+  input.focus();
+  handleOverlayQueryChange();
+}
+
+function getAllUniqueCatalogItems() {
+  const map = new Map();
+  for (const row of state.catalog?.rows || []) {
+    for (const item of row.items) {
+      if (!map.has(item.id)) map.set(item.id, item);
+    }
+  }
+  return [...map.values()];
+}
+
+function localCatalogSearch(q) {
+  const all = getAllUniqueCatalogItems();
+  if (!q) return all.slice(0, 15);
+  const ql = q.toLowerCase();
+  const starts = [];
+  const contains = [];
+  for (const item of all) {
+    const title = (item.title || '').toLowerCase();
+    const genre = (item.genre || '').toLowerCase();
+    if (title.startsWith(ql)) starts.push(item);
+    else if (title.includes(ql) || genre.includes(ql)) contains.push(item);
+  }
+  return [...starts, ...contains].slice(0, 18);
+}
+
+function renderSearchSuggestions(items, query) {
+  if (!els.searchSuggestions) return;
+  els.searchSuggestions.innerHTML = '';
+  const labels = query
+    ? [...new Set(items.map((i) => i.title || i.t).filter(Boolean))].slice(0, 8)
+    : CURATED_SUGGESTIONS;
+
+  for (const label of labels) {
+    const btn = document.createElement('button');
+    btn.className = 'search-suggestion-btn';
+    btn.textContent = label;
+    btn.onclick = () => {
+      els.searchOverlayInput.value = label;
+      els.searchOverlayInput.focus();
+      handleOverlayQueryChange(true);
+    };
+    els.searchSuggestions.appendChild(btn);
+  }
+}
+
+function renderSearchGrid(items, query) {
+  if (!els.searchResultsGrid) return;
+  const sig = items.map((i) => i.id).join(',');
+  if (sig === lastGridSignature && items.length > 0) {
+    els.searchLiveCount.textContent = query ? `${items.length} results` : 'Popular Searches';
+    return;
+  }
+  lastGridSignature = sig;
+  els.searchResultsGrid.innerHTML = '';
+  els.searchLiveCount.textContent = query ? `${items.length} results` : 'Popular Searches';
+
+  if (items.length === 0) {
+    els.searchResultsGrid.innerHTML = `<div class="search-tv-empty">No titles matching “${query}” yet — try another letter or movie name.</div>`;
+    return;
+  }
+
+  items.slice(0, 18).forEach((raw, idx) => {
+    const item = {
+      id: String(raw.id),
+      title: raw.title || raw.t || `Title #${raw.id}`,
+      poster: raw.poster || `/api/img?url=${encodeURIComponent(`https://imgcdn.kim/poster/341/${raw.id}.jpg`)}&id=${encodeURIComponent(raw.id)}`,
+      year: raw.year || raw.y || '',
+      runtime: raw.runtime || '',
+      hdsd: raw.hdsd || 'HD',
+      ua: raw.ua || '',
+      type: raw.type || raw.tp || 'm'
+    };
+
+    const card = document.createElement('div');
+    card.className = 'search-tv-card';
+    card.style.animationDelay = `${Math.min(idx * 18, 160)}ms`;
+
+    const media = document.createElement('div');
+    media.className = 'card-media';
+    const img = document.createElement('img');
+    img.src = item.poster;
+    img.alt = item.title;
+    img.loading = 'lazy';
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = `/api/poster/${encodeURIComponent(item.id)}.svg`;
+    };
+    media.appendChild(img);
+
+    const actions = document.createElement('div');
+    actions.className = 'card-actions-bar';
+    const playBtn = document.createElement('button');
+    playBtn.className = 'circle-icon-btn circle-play';
+    playBtn.innerHTML = ICONS.play;
+    playBtn.title = 'Play';
+    playBtn.onclick = (e) => { e.stopPropagation(); playItemDirectly(item); };
+
+    const listBtn = document.createElement('button');
+    const saved = state.myList.has(item.id);
+    listBtn.className = `circle-icon-btn${saved ? ' active' : ''}`;
+    listBtn.dataset.watchlistId = item.id;
+    listBtn.innerHTML = saved ? ICONS.check : ICONS.plus;
+    listBtn.title = saved ? 'Remove from My List' : 'Add to My List';
+    listBtn.onclick = (e) => { e.stopPropagation(); toggleMyList(item.id); };
+
+    const infoBtn = document.createElement('button');
+    infoBtn.className = 'circle-icon-btn circle-info';
+    infoBtn.innerHTML = ICONS.chevronDown;
+    infoBtn.title = 'More Info';
+    infoBtn.onclick = (e) => { e.stopPropagation(); openTitleModal(item.id); };
+
+    actions.append(playBtn, listBtn, infoBtn);
+    media.appendChild(actions);
+
+    const metaWrap = document.createElement('div');
+    metaWrap.className = 'search-tv-card-meta';
+    const name = document.createElement('div');
+    name.className = 'title-card-name';
+    name.textContent = item.title;
+    const mini = document.createElement('div');
+    mini.className = 'title-card-mini';
+    renderCardMeta(mini, item);
+    metaWrap.append(name, mini);
+
+    card.append(media, metaWrap);
+    card.onclick = () => openTitleModal(item.id, card);
+    els.searchResultsGrid.appendChild(card);
+  });
+}
+
+function handleOverlayQueryChange(immediate = false) {
+  const q = els.searchOverlayInput.value.trim();
+  const instantItems = localCatalogSearch(q);
+  renderSearchSuggestions(instantItems, q);
+  renderSearchGrid(instantItems, q);
+
+  clearTimeout(overlaySearchTimer);
+  if (!q) return;
+
+  overlaySearchTimer = setTimeout(async () => {
+    try {
+      const data = await api.search(q);
+      if (els.searchOverlayInput.value.trim() !== q) return;
+      const remote = data.searchResult || [];
+      const merged = [...instantItems];
+      for (const r of remote) {
+        if (!merged.some((m) => String(m.id) === String(r.id))) merged.push(r);
+      }
+      renderSearchSuggestions(merged, q);
+      renderSearchGrid(merged, q);
+    } catch {
+      // keep instant local matches
+    }
+  }, immediate ? 20 : 160);
+}
+
+let searchOverlayTimer = null;
+function openSearchOverlay(initialQuery = '') {
+  initVirtualKeyboard();
+  clearTimeout(searchOverlayTimer);
+  els.searchOverlay.classList.remove('hide');
+  document.body.style.overflow = 'hidden';
+  if (initialQuery) els.searchOverlayInput.value = initialQuery;
+  lastGridSignature = '';
+  handleOverlayQueryChange(true);
+  requestAnimationFrame(() => {
+    els.searchOverlay.classList.add('is-open');
+    els.searchOverlayInput.focus();
+  });
+}
+
+function closeSearchOverlay() {
+  els.searchOverlay.classList.remove('is-open');
+  clearTimeout(searchOverlayTimer);
+  searchOverlayTimer = setTimeout(() => {
+    els.searchOverlay.classList.add('hide');
+    if (
+      els.detailModal.classList.contains('hide') &&
+      els.exploreOverlay.classList.contains('hide') &&
+      els.luckyModal?.classList.contains('hide')
+    ) {
+      document.body.style.overflow = '';
+    }
+  }, 260);
+}
+
+// ── Event bindings ────────────────────────────────────────────────────────
+window.addEventListener('scroll', () => {
+  els.header.classList.toggle('scrolled', window.scrollY > 24);
+});
+
+let activeTabIdx = 0;
+els.navTabs.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-filter]');
+  if (!btn) return;
+  const allTabs = [...els.navTabs.querySelectorAll('.navigation-tab')];
+  const nextIdx = Math.max(0, allTabs.indexOf(btn));
+  const dir = nextIdx >= activeTabIdx ? 1 : -1;
+  activeTabIdx = nextIdx;
+  els.rowsContainer.style.setProperty('--tab-dir', String(dir));
+  state.filter = btn.dataset.filter;
+  allTabs.forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  els.rowsContainer.classList.remove('rows-switching');
+  void els.rowsContainer.offsetWidth;
+  els.rowsContainer.classList.add('rows-switching');
+  renderRows();
+});
+
+if (els.billboardPrev) els.billboardPrev.onclick = () => cycleBillboard(-1);
+if (els.billboardNext) els.billboardNext.onclick = () => cycleBillboard(1);
+if (els.billboard) {
+  els.billboard.addEventListener('mouseenter', () => { state.heroHover = true; });
+  els.billboard.addEventListener('mouseleave', () => { state.heroHover = false; });
+}
+
+setInterval(() => {
+  if (
+    !state.heroHover &&
+    els.detailModal.classList.contains('hide') &&
+    els.searchOverlay.classList.contains('hide') &&
+    els.luckyModal?.classList.contains('hide')
+  ) {
+    cycleBillboard(1);
+  }
+}, 7500);
+
+// ── Profile Dropdown & Lucky Mood Matcher ────────────────────────────────
+const luckyMatcher = createLuckyMatcher({
+  els,
+  getCatalogRows: () => state.catalog?.rows || [],
+  getFeaturedId: () => state.catalog?.featured?.id || '',
+  onPlay: (item) => playItemDirectly(item),
+  onOpenModal: (id) => openTitleModal(id),
+  onToggleList: (id) => toggleMyList(id),
+  isInList: (id) => state.myList.has(String(id))
+});
+
+let profileMenuTimer = null;
+function renderProfileMenu() {
+  if (els.profileListCount) {
+    const n = state.myList.size;
+    els.profileListCount.textContent = n === 1 ? '1 saved title' : `${n} saved titles`;
+  }
+  if (els.profileLangPills) {
+    const curLang = localStorage.getItem('lang') || '';
+    els.profileLangPills.querySelectorAll('.pm-lang-pill').forEach((pill) => {
+      pill.classList.toggle('active', pill.dataset.lang === curLang);
+    });
+  }
+}
+
+function openProfileMenu() {
+  if (!els.profileMenu || !els.profileChip) return;
+  clearTimeout(profileMenuTimer);
+  renderProfileMenu();
+  els.profileMenu.classList.remove('hide');
+  els.profileChip.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => els.profileMenu.classList.add('is-open'));
+}
+
+function closeProfileMenu() {
+  if (!els.profileMenu || !els.profileChip) return;
+  els.profileMenu.classList.remove('is-open');
+  els.profileChip.setAttribute('aria-expanded', 'false');
+  clearTimeout(profileMenuTimer);
+  profileMenuTimer = setTimeout(() => els.profileMenu.classList.add('hide'), 200);
+}
+
+if (els.profileChip) {
+  els.profileChip.onclick = (e) => {
+    e.stopPropagation();
+    if (els.profileMenu?.classList.contains('hide')) openProfileMenu();
+    else closeProfileMenu();
+  };
+}
+
+if (els.openLuckyBtn) {
+  els.openLuckyBtn.onclick = () => {
+    closeProfileMenu();
+    luckyMatcher.open();
+  };
+}
+
+if (els.profileMyListBtn) {
+  els.profileMyListBtn.onclick = () => {
+    closeProfileMenu();
+    const myListTab = els.navTabs?.querySelector('[data-filter="mylist"]');
+    myListTab?.click();
+  };
+}
+
+if (els.profileLangPills) {
+  els.profileLangPills.addEventListener('click', async (e) => {
+    const pill = e.target.closest('[data-lang]');
+    if (!pill) return;
+    const lang = pill.dataset.lang || '';
+    localStorage.setItem('lang', lang);
+    if (lang) {
+      try { await api.setLanguage(lang); } catch { /* ignore */ }
+    }
+    renderProfileMenu();
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (els.profileMenu && !els.profileMenu.classList.contains('hide') && !els.profileWrap?.contains(e.target)) {
+    closeProfileMenu();
+  }
+});
+
+if (els.exploreClose) els.exploreClose.onclick = closeExploreOverlay;
+if (els.exploreFilters) {
+  els.exploreFilters.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-type]');
+    if (!btn) return;
+    activeExploreType = btn.dataset.type;
+    els.exploreFilters.querySelectorAll('.explore-filter-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderExploreGrid();
+  });
+}
+
+els.searchToggle.onclick = () => openSearchOverlay();
+if (els.searchBox) els.searchBox.onclick = () => openSearchOverlay();
+if (els.searchOverlayClose) els.searchOverlayClose.onclick = closeSearchOverlay;
+if (els.searchOverlayInput) {
+  els.searchOverlayInput.addEventListener('input', () => handleOverlayQueryChange(false));
+  els.searchOverlayInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const topCard = els.searchResultsGrid?.querySelector('.search-tv-card');
+      topCard?.click();
+    }
+  });
+}
+
+els.modalClose.onclick = closeModal;
+els.detailModal.addEventListener('click', (e) => {
+  if (e.target === els.detailModal) closeModal();
+});
+
+document.addEventListener('keydown', (e) => {
+  const modalOpen = !els.detailModal.classList.contains('hide');
+  const exploreOpen = !els.exploreOverlay.classList.contains('hide');
+  const searchOpen = !els.searchOverlay.classList.contains('hide');
+  const luckyOpen = luckyMatcher.isOpen();
+  const profileOpen = els.profileMenu && !els.profileMenu.classList.contains('hide');
+
+  if (e.key === 'Escape') {
+    if (modalOpen) closeModal();
+    else if (luckyOpen) luckyMatcher.close();
+    else if (exploreOpen) closeExploreOverlay();
+    else if (searchOpen) closeSearchOverlay();
+    else if (profileOpen) closeProfileMenu();
+    return;
+  }
+
+  // Press '/' anywhere on Home (outside inputs) to open interactive keyboard search
+  if (!searchOpen && !exploreOpen && !modalOpen && !luckyOpen && e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
+    e.preventDefault();
+    openSearchOverlay();
+    return;
+  }
+
+  // Real-time physical keyboard sync with on-screen keypad when search overlay is active
+  if (searchOpen && !modalOpen && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (/^[a-z0-9]$/i.test(e.key) || e.key === ' ' || e.key === 'Backspace') {
+      flashVirtualKey(e.key);
+      if (document.activeElement !== els.searchOverlayInput) {
+        e.preventDefault();
+        applyVirtualKeyInput(e.key);
+      }
+    }
+  }
+});
+
+els.modalWatchlistBtn.onclick = () => {
+  if (!state.activeTitle) return;
+  toggleMyList(state.activeTitle.id);
+};
+
+els.seasonSelect.addEventListener('change', async () => {
+  if (!state.activeTitle) return;
+  const res = await api.getEpisodes(els.seasonSelect.value, state.activeTitle.id);
+  renderEpisodes(res.episodes || []);
+  renderLanguageChips(res.lang || [], res.d_lang);
+});
+
+function preloadImg(url, timeoutMs = 2800) {
+  return new Promise((resolve) => {
+    if (!url) return resolve();
+    const img = new Image();
+    const tid = setTimeout(() => { img.onload = img.onerror = null; resolve(); }, timeoutMs);
+    img.onload = img.onerror = () => {
+      clearTimeout(tid);
+      resolve();
+    };
+    img.src = url;
+  });
+}
+
+async function init() {
+  if (window.__kvGatePromise) {
+    const allowed = await window.__kvGatePromise;
+    if (!allowed) return;
+  }
+  renderProfileMenu();
+  try {
+    const catalog = await api.getHome();
+    state.catalog = catalog;
+    if (els.profileStatusText) {
+      const totalItems = (catalog.rows || []).reduce((n, r) => n + (r.items?.length || 0), 0);
+      els.profileStatusText.textContent = `${totalItems} titles ready`;
+    }
+
+    // Preload hero artwork + first 2 visible rows before revealing the stage
+    const feat = catalog.featured;
+    const urlsToPreload = [
+      feat?.cleanBackdrop || feat?.backdrop || feat?.poster,
+      feat?.logo,
+      ...(catalog.rows || []).slice(0, 2).flatMap((r) => (r.items || []).slice(0, 7).map((i) => i.poster))
+    ].filter(Boolean);
+
+    await Promise.allSettled(urlsToPreload.map((u) => preloadImg(u, 3000)));
+
+    renderBillboard(catalog.featured);
+    renderRows();
+    els.heroSkeleton?.classList.add('hide');
+    els.billboard?.classList.remove('hide');
+  } catch (err) {
+    els.heroSkeleton?.classList.add('hide');
+    els.billboard?.classList.remove('hide');
+    els.rowsContainer.innerHTML = `<div class="lolomo-row"><div class="row-header-row"><h2 class="row-header-title">Error loading catalog: ${err.message}</h2></div></div>`;
+  }
+}
+
+init();

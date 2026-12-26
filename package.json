@@ -1,0 +1,36 @@
+{
+  "name": "netmirror-recreation",
+  "version": "1.0.0",
+  "description": "NetMirror (net11.cc) open-source recreation with Vanilla HTML/CSS/JS, Express proxy backend, and hls.js player. Full credits to NetMirror.",
+  "main": "server.js",
+  "bin": {
+    "kynovue": "./cli/index.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build.js",
+    "start:prod": "NODE_ENV=production node server.js",
+    "dev": "node --watch server.js",
+    "relay": "node scripts/mac-relay.js",
+    "refresh-cookie": "node scripts/refresh-cookie.js",
+    "cli": "node cli/index.js"
+  },
+  "keywords": [
+    "netmirror",
+    "hls",
+    "streaming",
+    "express"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "blessed": "^0.1.81",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "hls.js": "^1.7.4",
+    "jpeg-js": "^0.4.4"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

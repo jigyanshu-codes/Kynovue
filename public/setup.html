@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kynovue — Companion Setup</title>
+</head>
+<body>
+  <h1>Kynovue Companion Required</h1>
+  <p>Install the Kynovue Companion browser extension to continue. Progress: <strong id="stepCounter">Step 1 of 5</strong></p>
+  <p id="statusMsg" aria-live="polite"></p>
+
+  <section id="step1">
+    <h2>Step 1: Download and Unzip the Extension</h2>
+    <p id="step1Desc">Download the companion package, then extract (unzip) the file so you have a folder named <code id="folderNameCode">kynovue-companion</code>.</p>
+    <p><a id="downloadLink" href="/kynovue-companion.zip" download="kynovue-companion.zip">Download kynovue-companion.zip</a></p>
+    <p><button type="button" data-next="2">Done, Next Step</button></p>
+  </section>
+
+  <section id="step2" hidden>
+    <h2 id="step2Title">Step 2: Open Chrome Extensions Page</h2>
+    <p>Open a new browser tab and go to: <code id="extPageCode">chrome://extensions</code></p>
+    <p>
+      <button type="button" id="copyExtUrlBtn">Copy chrome://extensions</button>
+      <span id="copyFeedback"></span>
+    </p>
+    <p>
+      <button type="button" data-prev="1">Back</button>
+      <button type="button" data-next="3">Done, Next Step</button>
+    </p>
+  </section>
+
+  <section id="step3" hidden>
+    <h2 id="step3Title">Step 3: Enable Developer Mode</h2>
+    <p id="step3Desc">In the top-right corner of the Extensions page, turn ON the <strong>Developer mode</strong> toggle.</p>
+    <p>
+      <button type="button" data-prev="2">Back</button>
+      <button type="button" data-next="4">Done, Next Step</button>
+    </p>
+  </section>
+
+  <section id="step4" hidden>
+    <h2 id="step4Title">Step 4: Load the Unzipped Folder</h2>
+    <p id="step4Desc">Click <strong>Load unpacked</strong> (top-left) and select the unzipped <code>kynovue-companion</code> folder from Step 1.</p>
+    <p>
+      <button type="button" data-prev="3">Back</button>
+      <button type="button" data-next="5">Done, Next Step</button>
+    </p>
+  </section>
+
+  <section id="step5" hidden>
+    <h2>Step 5: Verify and Open Kynovue</h2>
+    <p>Once the Kynovue Companion extension is enabled, click the button below to continue.</p>
+    <p>
+      <button type="button" data-prev="4">Back</button>
+      <button type="button" id="verifyBtn">Verify &amp; Continue</button>
+    </p>
+  </section>
+
+  <script src="/js/setup.js"></script>
+</body>
+</html>

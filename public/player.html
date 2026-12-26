@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Player - Kynovue</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/gate.js"></script>
+  <script src="/vendor/hls.min.js"></script>
+</head>
+<body class="player-body">
+  <div class="player-shell" id="playerShell">
+    <video id="videoElement" playsinline crossorigin="anonymous" controlsList="nodownload noplaybackrate" disableRemotePlayback></video>
+
+    <!-- Kynovue K opening / buffering loader -->
+    <div class="player-loader hide" id="playerSpinner" aria-hidden="true">
+      <img src="/img/logo.svg" width="60" height="70" class="loader-n-pulse" alt="">
+    </div>
+
+    <div class="player-center-feedback hide" id="centerFeedback" aria-hidden="true"></div>
+    <div class="player-toast hide" id="playerToast" aria-live="polite"></div>
+
+    <!-- Up Next Auto-Play Card -->
+    <div class="next-up-card hide" id="nextUpCard">
+      <div class="next-up-kicker">Next Episode in <span id="nextUpSec">10</span>s</div>
+      <div class="next-up-title" id="nextUpTitle">Loading…</div>
+      <div class="next-up-actions">
+        <button class="btn btn-primary btn-pill next-up-play" id="nextUpPlayBtn">Play Next</button>
+        <button class="btn btn-secondary btn-pill next-up-cancel" id="nextUpCancelBtn">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Netflix "You're watching" idle pause overlay -->
+    <div class="pause-overlay hide" id="pauseOverlay">
+      <div class="pause-kicker">You're watching</div>
+      <img class="pause-logo hide" id="pauseLogo" src="" alt="">
+      <h1 class="pause-title" id="pauseTitle">Loading…</h1>
+      <div class="pause-sub-episode" id="pauseEpSub"></div>
+      <div class="pause-ep-title" id="pauseEpTitle"></div>
+      <p class="pause-ep-desc" id="pauseEpDesc"></p>
+    </div>
+
+    <!-- Minimal top bar (Back arrow + Kynovue badge) -->
+    <div class="player-top-bar">
+      <a href="/" class="player-back-btn" id="playerBackBtn" aria-label="Back to Browse" title="Back to Browse">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5M12 19l-7-7 7-7"/>
+        </svg>
+      </a>
+
+      <div class="player-top-right">
+        <span class="player-top-brand">KYNOVUE</span>
+      </div>
+    </div>
+
+    <!-- Popover: Audio & Subtitles two-column Netflix panel -->
+    <div class="nf-popover nf-audio-sub-popover hide" id="audioSubPopover">
+      <div class="nf-popover-cols">
+        <div class="nf-popover-col" id="audioColWrap">
+          <div class="nf-popover-heading">Audio</div>
+          <div class="nf-popover-list" id="audioList"></div>
+        </div>
+        <div class="nf-popover-col">
+          <div class="nf-popover-heading">Subtitles</div>
+          <div class="nf-popover-list" id="subList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Popover: Video Quality -->
+    <div class="nf-popover nf-small-popover hide" id="qualityPopover">
+      <div class="nf-popover-heading">Video Quality</div>
+      <div class="nf-popover-list" id="qualityList"></div>
+    </div>
+
+    <!-- Popover: Playback Speed -->
+    <div class="nf-popover nf-small-popover hide" id="speedPopover">
+      <div class="nf-popover-heading">Playback Speed</div>
+      <div class="nf-popover-list" id="speedList"></div>
+    </div>
+
+    <!-- Popover: In-Player Episodes Drawer -->
+    <div class="nf-popover nf-episodes-popover hide" id="episodesPopover">
+      <div class="nf-ep-drawer-head">
+        <div class="nf-popover-heading">Episodes</div>
+        <select class="season-box" id="playerSeasonSelect"></select>
+      </div>
+      <div class="nf-popover-list nf-ep-drawer-list" id="playerEpisodesList"></div>
+    </div>
+
+    <!-- Bottom controls (1:1 Netflix bottom bar layout) -->
+    <div class="player-controls-bar">
+      <div class="seek-row">
+        <div class="seek-preview-tooltip hide" id="seekTooltip">00:00</div>
+        <div class="seek-track-wrap">
+          <div class="seek-buffered-fill" id="seekBuffered"></div>
+          <div class="seek-progress-fill" id="seekFill"></div>
+          <input type="range" min="0" max="100" step="0.1" value="0" class="seek-slider" id="seekSlider" aria-label="Seek">
+        </div>
+        <span class="time-readout" id="timeReadout">0:00 / 0:00</span>
+      </div>
+
+      <div class="controls-row">
+        <div class="controls-left">
+          <button class="ctrl-icon-btn" id="playPauseBtn" aria-label="Play or Pause" title="Play / Pause (Space)"></button>
+          <button class="ctrl-icon-btn" id="rewBtn" aria-label="Back 10 seconds" title="Back 10s (Left Arrow)">
+            <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+              <path d="M3 3v5h5"/>
+              <text x="12" y="15.4" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.6" font-weight="700" font-family="Netflix Sans, system-ui, sans-serif">10</text>
+            </svg>
+          </button>
+          <button class="ctrl-icon-btn" id="fwdBtn" aria-label="Forward 10 seconds" title="Forward 10s (Right Arrow)">
+            <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <text x="12" y="15.4" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.6" font-weight="700" font-family="Netflix Sans, system-ui, sans-serif">10</text>
+            </svg>
+          </button>
+
+          <div class="volume-group">
+            <button class="ctrl-icon-btn" id="muteBtn" aria-label="Mute or Unmute" title="Mute (M)"></button>
+            <input type="range" min="0" max="1" step="0.05" value="1" class="volume-slider" id="volumeSlider" aria-label="Volume">
+          </div>
+        </div>
+
+        <div class="player-center-meta">
+          <span class="player-title-heading" id="playerTitle">Loading…</span>
+          <span class="player-sub-meta" id="playerSubMeta"></span>
+        </div>
+
+        <div class="controls-right">
+          <button class="ctrl-icon-btn hide" id="nextEpBtn" aria-label="Next Episode" title="Next Episode">
+            <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 4.5 15.5 12 5 19.5 5 4.5"/>
+              <line x1="19" y1="5" x2="19" y2="19"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn hide" id="episodesBtn" aria-label="Episodes" title="Episodes">
+            <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="4.5" width="13.5" height="9.5" rx="1.5"/>
+              <path d="M19 8v8a1.5 1.5 0 0 1-1.5 1.5H6"/>
+              <path d="M22 11.5v8a1.5 1.5 0 0 1-1.5 1.5H9.5"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="qualityBtn" aria-label="Video Quality" title="Video Quality">
+            <svg viewBox="0 0 26 24" width="26" height="24" fill="none" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
+              <rect x="1.5" y="4.5" width="23" height="15" rx="2.5"/>
+              <text x="13" y="15.1" text-anchor="middle" fill="currentColor" stroke="none" font-size="9" font-weight="700" font-family="Netflix Sans, system-ui, sans-serif" letter-spacing="0.4">HD</text>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="audioSubBtn" aria-label="Audio and Subtitles" title="Audio &amp; Subtitles (C)">
+            <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              <line x1="7.5" y1="8.5" x2="16.5" y2="8.5"/>
+              <line x1="7.5" y1="12.5" x2="13.5" y2="12.5"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="speedBtn" aria-label="Playback Speed" title="Playback Speed">
+            <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.9 18.2a9 9 0 1 1 14.2 0"/>
+              <path d="M12 13.5l4-4.5"/>
+              <circle cx="12" cy="14" r="1.7"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="fitBtn" aria-label="Aspect Fit or Fill" title="Zoom to Fill">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="5" width="19" height="14" rx="2"/>
+              <path d="M9.5 14.5l-3 3M6.5 14.5v3h3"/>
+              <path d="M14.5 9.5l3-3M14.5 6.5h3v3"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="pipBtn" aria-label="Picture in Picture" title="Picture in Picture (P)">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="4.5" width="19" height="15" rx="2"/>
+              <rect x="11.5" y="10.5" width="7" height="5.5" rx="1"/>
+            </svg>
+          </button>
+
+          <button class="ctrl-icon-btn" id="fsBtn" aria-label="Fullscreen" title="Fullscreen (F)"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/guard.js"></script>
+  <script type="module" src="/js/player.js"></script>
+</body>
+</html>

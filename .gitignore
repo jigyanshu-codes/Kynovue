@@ -1,0 +1,20 @@
+# Secrets & environment
+.env
+.env.*
+*.key
+*.pem
+*.mitm
+
+# Dependencies & build output
+node_modules/
+dist/
+release/
+*.dmg
+*.blockmap
+public/*.zip
+
+# OS & logs
+.DS_Store
+*.log
+npm-debug.log*
+extension/_metadata/

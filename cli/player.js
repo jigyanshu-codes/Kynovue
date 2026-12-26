@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -10,24 +11,57 @@ const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const BASE_URL = `http://127.0.0.1:${DEFAULT_PORT}`;
 
 let spawnedServer = null;
+let activeBaseUrl = BASE_URL;
 let lastServerErr = '';
 
-async function isServerUp() {
+async function isServerUp(url = activeBaseUrl) {
   try {
-    const r = await fetch(`${BASE_URL}/`, { signal: AbortSignal.timeout(1200) });
+    const r = await fetch(`${url}/`, { signal: AbortSignal.timeout(1200) });
     return r.ok;
   } catch {
     return false;
   }
 }
 
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 async function ensureLocalServer() {
-  if (await isServerUp()) return BASE_URL;
+  if (await isServerUp(activeBaseUrl)) return activeBaseUrl;
+  if (activeBaseUrl !== BASE_URL && (await isServerUp(BASE_URL))) {
+    activeBaseUrl = BASE_URL;
+    return activeBaseUrl;
+  }
+
+  let port = DEFAULT_PORT;
+  // If port 3000 is occupied by something not returning HTTP 200, pick a fresh free port
+  const defaultBusy = await new Promise((resolve) => {
+    const sock = net.connect(DEFAULT_PORT, '127.0.0.1');
+    sock.setTimeout(300);
+    sock.once('connect', () => { sock.destroy(); resolve(true); });
+    sock.once('timeout', () => { sock.destroy(); resolve(false); });
+    sock.once('error', () => resolve(false));
+  });
+  if (defaultBusy) {
+    port = await getFreePort();
+  }
+  const targetUrl = `http://127.0.0.1:${port}`;
 
   if (!spawnedServer) {
     lastServerErr = '';
     spawnedServer = spawn(process.execPath, [SERVER_SCRIPT], {
       cwd: path.join(__dirname, '..'),
+      env: { ...process.env, PORT: String(port) },
       stdio: ['ignore', 'ignore', 'pipe'],
       detached: true
     });
@@ -47,12 +81,15 @@ async function ensureLocalServer() {
   // Wait up to 8 seconds for local server to bind
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
-    if (await isServerUp()) return BASE_URL;
+    if (await isServerUp(targetUrl)) {
+      activeBaseUrl = targetUrl;
+      return activeBaseUrl;
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
   const detail = lastServerErr.replace(/\s+/g, ' ').trim();
   throw new Error(
-    `Could not start local playback server on port ${DEFAULT_PORT}` +
+    `Could not start local playback server on port ${port}` +
     (detail ? ` (${detail.slice(0, 140)})` : '')
   );
 }
@@ -144,7 +181,7 @@ async function openPlayerInBrowser(playId) {
   return { sessionId, baseUrl, url, ...opened };
 }
 
-async function pollSession(sessionId, baseUrl = BASE_URL) {
+async function pollSession(sessionId, baseUrl = activeBaseUrl) {
   try {
     const r = await fetch(`${baseUrl}/api/cli/session/${encodeURIComponent(sessionId)}`, {
       signal: AbortSignal.timeout(1500)
@@ -156,7 +193,7 @@ async function pollSession(sessionId, baseUrl = BASE_URL) {
   }
 }
 
-async function sendCommand(sessionId, cmd, baseUrl = BASE_URL) {
+async function sendCommand(sessionId, cmd, baseUrl = activeBaseUrl) {
   try {
     await fetch(`${baseUrl}/api/cli/session/${encodeURIComponent(sessionId)}/cmd`, {
       method: 'POST',

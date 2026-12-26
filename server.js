@@ -1241,14 +1241,14 @@ app.get('/api/hls-seg', async (req, res) => {
     let outBuf = rawBuf;
     let contentType = r.headers.get('content-type') || 'application/octet-stream';
 
-    // Unwrap fake PNG headers (0x89504E47) wrapped around MPEG-TS packets
+    // Unwrap fake image headers (PNG, WebP/RIFF, GIF, JPEG) wrapped around MPEG-TS packets
     if (
       rawBuf.length > 512 &&
-      rawBuf[0] === 0x89 && rawBuf[1] === 0x50 && rawBuf[2] === 0x4e && rawBuf[3] === 0x47
+      rawBuf[0] !== 0x47
     ) {
       let tsIdx = -1;
       const limit = Math.min(rawBuf.length - 376, 8192);
-      for (let i = 8; i < limit; i++) {
+      for (let i = 1; i < limit; i++) {
         if (rawBuf[i] === 0x47 && rawBuf[i + 188] === 0x47 && rawBuf[i + 376] === 0x47) {
           tsIdx = i;
           break;

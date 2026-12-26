@@ -10,6 +10,7 @@ const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const BASE_URL = `http://127.0.0.1:${DEFAULT_PORT}`;
 
 let spawnedServer = null;
+let lastServerErr = '';
 
 async function isServerUp() {
   try {
@@ -24,12 +25,21 @@ async function ensureLocalServer() {
   if (await isServerUp()) return BASE_URL;
 
   if (!spawnedServer) {
+    lastServerErr = '';
     spawnedServer = spawn(process.execPath, [SERVER_SCRIPT], {
       cwd: path.join(__dirname, '..'),
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       detached: true
     });
-    spawnedServer.on('error', () => { spawnedServer = null; });
+    if (spawnedServer.stderr) {
+      spawnedServer.stderr.on('data', (chunk) => {
+        lastServerErr = (lastServerErr + chunk.toString()).slice(-400);
+      });
+    }
+    spawnedServer.on('error', (err) => {
+      lastServerErr = err.message || String(err);
+      spawnedServer = null;
+    });
     spawnedServer.on('exit', () => { spawnedServer = null; });
     spawnedServer.unref();
   }
@@ -40,7 +50,11 @@ async function ensureLocalServer() {
     if (await isServerUp()) return BASE_URL;
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error('Could not start local playback server on port ' + DEFAULT_PORT);
+  const detail = lastServerErr.replace(/\s+/g, ' ').trim();
+  throw new Error(
+    `Could not start local playback server on port ${DEFAULT_PORT}` +
+    (detail ? ` (${detail.slice(0, 140)})` : '')
+  );
 }
 
 function findAppBrowser() {
@@ -68,12 +82,30 @@ function findAppBrowser() {
   }
   const linuxList = [
     '/usr/bin/brave-browser',
+    '/usr/bin/brave',
+    '/opt/brave.com/brave/brave-browser',
+    '/snap/bin/brave',
+    '/usr/bin/google-chrome-stable',
     '/usr/bin/google-chrome',
+    '/opt/google/chrome/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
-    '/usr/bin/microsoft-edge'
+    '/snap/bin/chromium',
+    '/usr/bin/microsoft-edge-stable',
+    '/usr/bin/microsoft-edge',
+    '/usr/bin/vivaldi'
   ];
-  return linuxList.find((p) => fs.existsSync(p)) || null;
+  const foundPath = linuxList.find((p) => fs.existsSync(p));
+  if (foundPath) return foundPath;
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const names = ['brave-browser', 'brave', 'google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge-stable', 'microsoft-edge', 'vivaldi'];
+  for (const name of names) {
+    for (const dir of pathDirs) {
+      const full = path.join(dir, name);
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  return null;
 }
 
 function openUrl(url) {

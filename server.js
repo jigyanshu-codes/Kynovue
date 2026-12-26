@@ -176,8 +176,9 @@ function apiGuard(req, res, next) {
   next();
 }
 
-app.use('/vendor/hls.min.js', express.static(path.join(__dirname, 'node_modules/hls.js/dist/hls.min.js')));
-app.use(express.static(STATIC_DIR, { index: false }));
+const SEND_FILE_OPTS = { dotfiles: 'allow' };
+app.use('/vendor/hls.min.js', express.static(path.join(__dirname, 'node_modules/hls.js/dist/hls.min.js'), SEND_FILE_OPTS));
+app.use(express.static(STATIC_DIR, { index: false, dotfiles: 'allow' }));
 
 // Cache titles discovered via live search so modals & player show real names
 const knownTitles = new Map();
@@ -366,19 +367,19 @@ function rewritePlaylistEntry(id, entry, req) {
 // ─── Page routes (issue signed HttpOnly session + CSRF cookie) ────────────
 app.get('/', (req, res) => {
   issueSessionCookies(req, res);
-  res.sendFile(path.join(STATIC_DIR, 'index.html'));
+  res.sendFile(path.join(STATIC_DIR, 'index.html'), SEND_FILE_OPTS);
 });
 app.get('/player', (req, res) => {
   issueSessionCookies(req, res);
-  res.sendFile(path.join(STATIC_DIR, 'player.html'));
+  res.sendFile(path.join(STATIC_DIR, 'player.html'), SEND_FILE_OPTS);
 });
 app.get('/setup', (_req, res) => {
-  res.sendFile(path.join(STATIC_DIR, 'setup.html'));
+  res.sendFile(path.join(STATIC_DIR, 'setup.html'), SEND_FILE_OPTS);
 });
 app.get('/blocked', (_req, res) => {
-  res.sendFile(path.join(STATIC_DIR, 'blocked.html'));
+  res.sendFile(path.join(STATIC_DIR, 'blocked.html'), SEND_FILE_OPTS);
 });
-app.get('/favicon.ico', (_req, res) => res.sendFile(path.join(STATIC_DIR, 'img', 'logo.svg')));
+app.get('/favicon.ico', (_req, res) => res.sendFile(path.join(STATIC_DIR, 'img', 'logo.svg'), SEND_FILE_OPTS));
 
 // ─── Localhost-only CLI player tracker & remote control ───────────────────
 const cliSessions = new Map();
@@ -1292,7 +1293,7 @@ app.get('/api/img', async (req, res) => {
     if (fs.existsSync(localFile)) {
       res.set('Content-Type', 'image/jpeg');
       res.set('Cache-Control', 'public, max-age=86400');
-      return res.sendFile(localFile);
+      return res.sendFile(localFile, SEND_FILE_OPTS);
     }
   }
   const cached = getTtlCache(imgCache, target);

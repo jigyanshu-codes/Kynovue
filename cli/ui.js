@@ -222,7 +222,7 @@ function runTui() {
   }
 
   function renderHeader(cols) {
-    const hasCookie = store.hasSessionCookie();
+    const hasCookie = store.hasSessionCookie() || process.env.KYNOVUE_LOCAL !== '1';
     const modeBadge = hasCookie
       ? `${GREEN}${BOLD} CINEMA ${RESET}`
       : `${AMBER}${BOLD} STANDARD ${RESET}`;
@@ -452,7 +452,7 @@ function runTui() {
       else posters.ensurePosterFetched(d, scheduleRepaint);
     }
 
-    const isStd = String(d.id || '').startsWith('tmdb-') || !store.hasSessionCookie();
+    const isStd = String(d.id || '').startsWith('tmdb-') || (process.env.KYNOVUE_LOCAL === '1' && !store.hasSessionCookie());
     const modePill = isStd ? `${AMBER}${BOLD} STANDARD ${RESET}` : `${GREEN}${BOLD} CINEMA ${RESET}`;
     const langs = Array.isArray(d.lang) ? d.lang.map((l) => l.l || l).filter(Boolean) : [];
     const sortedLangs = [...langs].sort((a, b) => (/hindi/i.test(a) ? -1 : /hindi/i.test(b) ? 1 : 0));

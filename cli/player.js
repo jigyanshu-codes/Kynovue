@@ -7,16 +7,18 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const SERVER_SCRIPT = path.join(__dirname, '..', 'server.js');
+const REMOTE_SERVER = (process.env.KYNOVUE_SERVER || 'https://kynovue.bond').replace(/\/+$/, '');
+const FORCE_LOCAL = process.env.KYNOVUE_LOCAL === '1';
 const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const BASE_URL = `http://127.0.0.1:${DEFAULT_PORT}`;
 
 let spawnedServer = null;
-let activeBaseUrl = BASE_URL;
+let activeBaseUrl = FORCE_LOCAL ? BASE_URL : REMOTE_SERVER;
 let lastServerErr = '';
 
 async function isServerUp(url = activeBaseUrl) {
   try {
-    const r = await fetch(`${url}/`, { signal: AbortSignal.timeout(1200) });
+    const r = await fetch(`${url}/`, { signal: AbortSignal.timeout(2500) });
     return r.ok;
   } catch {
     return false;
@@ -37,6 +39,12 @@ function getFreePort() {
 }
 
 async function ensureLocalServer() {
+  if (!FORCE_LOCAL) {
+    if (await isServerUp(REMOTE_SERVER)) {
+      activeBaseUrl = REMOTE_SERVER;
+      return activeBaseUrl;
+    }
+  }
   if (await isServerUp(activeBaseUrl)) return activeBaseUrl;
   if (activeBaseUrl !== BASE_URL && (await isServerUp(BASE_URL))) {
     activeBaseUrl = BASE_URL;
@@ -175,7 +183,7 @@ function openUrl(url) {
 
 async function openPlayerInBrowser(playId) {
   const baseUrl = await ensureLocalServer();
-  const sessionId = crypto.randomBytes(6).toString('hex');
+  const sessionId = crypto.randomBytes(16).toString('hex');
   const url = `${baseUrl}/player?id=${encodeURIComponent(String(playId))}&cli=${sessionId}`;
   const opened = openUrl(url);
   return { sessionId, baseUrl, url, ...opened };

@@ -383,10 +383,7 @@ app.get('/favicon.ico', (_req, res) => res.sendFile(path.join(STATIC_DIR, 'img',
 
 // ─── Localhost-only CLI player tracker & remote control ───────────────────
 const cliSessions = new Map();
-function isLoopbackReq(req) {
-  const ip = req.socket?.remoteAddress || req.ip || '';
-  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-}
+const CLI_SID_RE = /^[a-zA-Z0-9_-]{12,64}$/;
 setInterval(() => {
   const cutoff = Date.now() - 10 * 60 * 1000;
   for (const [sid, s] of cliSessions) {
@@ -395,8 +392,7 @@ setInterval(() => {
 }, 2 * 60 * 1000).unref();
 
 app.use('/api/cli', express.text({ type: 'text/plain', limit: '8kb' }), (req, res, next) => {
-  if (!isLoopbackReq(req)) return res.status(403).json({ error: 'Local only' });
-  next();
+  rateLimit(240)(req, res, next);
 });
 
 app.post('/api/cli/heartbeat', (req, res) => {
@@ -404,8 +400,11 @@ app.post('/api/cli/heartbeat', (req, res) => {
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
-  const sid = String(body?.sid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-  if (!sid) return res.status(400).json({ ok: false });
+  const sid = String(body?.sid || '').trim();
+  if (!CLI_SID_RE.test(sid)) return res.status(400).json({ ok: false });
+  if (!cliSessions.has(sid) && cliSessions.size >= 500) {
+    return res.status(503).json({ ok: false });
+  }
   const prev = cliSessions.get(sid) || { queue: [] };
   const cmd = prev.queue.length > 0 ? prev.queue.shift() : null;
   cliSessions.set(sid, {
@@ -467,11 +466,13 @@ app.post('/api/cli/session/:sid/cmd', (req, res) => {
     return res.status(400).json({ ok: false });
   }
   let s = cliSessions.get(sid);
+  if (!CLI_SID_RE.test(sid)) return res.status(400).json({ ok: false });
   if (!s) {
+    if (cliSessions.size >= 500) return res.status(503).json({ ok: false });
     s = { sid, closed: false, updatedAt: Date.now(), queue: [] };
     cliSessions.set(sid, s);
   }
-  s.queue.push(cmd);
+  if (s.queue.length < 20) s.queue.push(cmd);
   res.json({ ok: true });
 });
 

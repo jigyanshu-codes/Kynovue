@@ -1237,17 +1237,39 @@ app.get('/api/hls-seg', async (req, res) => {
     }
     clearTimeout(tid);
     if (!r.ok || !r.body) return res.status(r.status || 502).end();
-    res.set('Content-Type', r.headers.get('content-type') || 'application/octet-stream');
+    const rawBuf = Buffer.from(await r.arrayBuffer());
+    let outBuf = rawBuf;
+    let contentType = r.headers.get('content-type') || 'application/octet-stream';
+
+    // Unwrap fake PNG headers (0x89504E47) wrapped around MPEG-TS packets
+    if (
+      rawBuf.length > 512 &&
+      rawBuf[0] === 0x89 && rawBuf[1] === 0x50 && rawBuf[2] === 0x4e && rawBuf[3] === 0x47
+    ) {
+      let tsIdx = -1;
+      const limit = Math.min(rawBuf.length - 376, 8192);
+      for (let i = 8; i < limit; i++) {
+        if (rawBuf[i] === 0x47 && rawBuf[i + 188] === 0x47 && rawBuf[i + 376] === 0x47) {
+          tsIdx = i;
+          break;
+        }
+      }
+      if (tsIdx > 0) {
+        const tsLen = Math.floor((rawBuf.length - tsIdx) / 188) * 188;
+        outBuf = rawBuf.subarray(tsIdx, tsIdx + tsLen);
+        contentType = 'video/mp2t';
+      }
+    } else if (
+      rawBuf.length > 376 &&
+      rawBuf[0] === 0x47 && rawBuf[188] === 0x47
+    ) {
+      // Fix disguised Content-Type (e.g. image/jpeg on raw MPEG-TS)
+      contentType = 'video/mp2t';
+    }
+
+    res.set('Content-Type', contentType);
     res.set('Cache-Control', 'private, max-age=3600');
-    const stream = Readable.fromWeb(r.body);
-    stream.on('error', () => {
-      if (!res.headersSent) res.status(502).end();
-      else res.end();
-    });
-    res.on('close', () => {
-      stream.destroy();
-    });
-    stream.pipe(res);
+    res.send(outBuf);
   } catch {
     clearTimeout(tid);
     if (!res.headersSent) res.status(502).end();

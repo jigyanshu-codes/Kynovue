@@ -1,0 +1,1341 @@
+package bond.kynovue.plus
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val BgObsidian = Color(0xFF09090B)
+private val SurfaceCard = Color(0xFF141418)
+private val SurfaceElevated = Color(0xFF1E1E24)
+private val AccentRed = Color(0xFFE50914)
+private val TextPrimary = Color(0xFFFFFFFF)
+private val TextSecondary = Color(0xFFB3B3B8)
+private val TextMuted = Color(0xFF8C8C94)
+private val Hairline = Color(0x1FFFFFFF)
+
+private enum class NavTab(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Default.Home),
+    EXPLORE("Explore", Icons.Default.Explore),
+    MY_LIST("My List", Icons.Default.Bookmark),
+    SETTINGS("Settings", Icons.Default.Settings)
+}
+
+private val GENRES = listOf(
+    "Action", "Comedy", "Drama", "Horror", "Sci-Fi",
+    "Thriller", "Animation", "Romance", "Crime", "Mystery",
+    "Adventure", "Fantasy"
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    background = BgObsidian,
+                    surface = SurfaceCard,
+                    primary = AccentRed,
+                    onBackground = TextPrimary,
+                    onSurface = TextPrimary
+                )
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = BgObsidian) {
+                    KynovuePlusApp()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KynovuePlusApp() {
+    val context = LocalContext.current
+    val store = remember { LocalStore(context) }
+    val scope = rememberCoroutineScope()
+
+    var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var home by remember { mutableStateOf<KvHome?>(null) }
+    var homeLoading by remember { mutableStateOf(true) }
+    var homeError by remember { mutableStateOf<String?>(null) }
+
+    var myList by remember { mutableStateOf(store.getMyList()) }
+    var history by remember { mutableStateOf(store.getHistory()) }
+    var audioPref by remember { mutableStateOf(store.getAudioPref()) }
+
+    var activeTitle by remember { mutableStateOf<KvTitle?>(null) }
+    var playRequest by remember { mutableStateOf<PlayRequest?>(null) }
+
+    fun loadHome() {
+        scope.launch {
+            homeLoading = true
+            homeError = null
+            runCatching { KynovueApi.getHome() }
+                .onSuccess { home = it }
+                .onFailure { homeError = it.message ?: "Failed to connect" }
+            homeLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadHome()
+    }
+
+    // Active full-screen landscape player
+    playRequest?.let { req ->
+        PlayerScreen(
+            request = req,
+            store = store,
+            onBack = {
+                playRequest = null
+                history = store.getHistory()
+            }
+        )
+        return
+    }
+
+    Scaffold(
+        containerColor = BgObsidian,
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color(0xF209090B),
+                tonalElevation = 0.dp
+            ) {
+                NavTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { currentTab = tab },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = AccentRed,
+                            selectedTextColor = TextPrimary,
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted,
+                            indicatorColor = Color(0x22E50914)
+                        )
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = padding.calculateBottomPadding())
+        ) {
+            when (currentTab) {
+                NavTab.HOME -> HomeScreen(
+                    home = home,
+                    loading = homeLoading,
+                    error = homeError,
+                    history = history,
+                    myList = myList,
+                    onRetry = ::loadHome,
+                    onSelectTitle = { activeTitle = it },
+                    onToggleMyList = { myList = store.toggleMyList(it) },
+                    onPlay = { t ->
+                        playRequest = PlayRequest(
+                            parentId = t.id,
+                            playId = t.id,
+                            title = t.title,
+                            backdrop = t.backdrop,
+                            type = t.type
+                        )
+                    },
+                    onResumeHistory = { h ->
+                        playRequest = PlayRequest(
+                            parentId = h.parentId,
+                            playId = h.playId,
+                            title = h.title,
+                            subtitle = h.subtitle,
+                            backdrop = h.backdrop,
+                            type = h.type
+                        )
+                    },
+                    onOpenSearch = { currentTab = NavTab.EXPLORE }
+                )
+
+                NavTab.EXPLORE -> ExploreScreen(
+                    onSelectTitle = { activeTitle = it }
+                )
+
+                NavTab.MY_LIST -> MyListScreen(
+                    myList = myList,
+                    history = history,
+                    onSelectTitle = { activeTitle = it },
+                    onResumeHistory = { h ->
+                        playRequest = PlayRequest(
+                            parentId = h.parentId,
+                            playId = h.playId,
+                            title = h.title,
+                            subtitle = h.subtitle,
+                            backdrop = h.backdrop,
+                            type = h.type
+                        )
+                    }
+                )
+
+                NavTab.SETTINGS -> SettingsScreen(
+                    audioPref = audioPref,
+                    onAudioPrefChange = {
+                        audioPref = it
+                        store.setAudioPref(it)
+                    },
+                    onClearHistory = {
+                        store.clearHistory()
+                        history = emptyList()
+                    }
+                )
+            }
+        }
+    }
+
+    // Detail Bottom Sheet
+    activeTitle?.let { preview ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeTitle = null },
+            sheetState = sheetState,
+            containerColor = SurfaceCard,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 6.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0x44FFFFFF))
+                )
+            }
+        ) {
+            TitleDetailSheet(
+                preview = preview,
+                store = store,
+                isInMyList = myList.any { it.id == preview.id },
+                onToggleMyList = { myList = store.toggleMyList(it) },
+                onSelectSimilar = { activeTitle = it },
+                onPlay = { req ->
+                    playRequest = req
+                },
+                onClose = { activeTitle = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrandWordmark(modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "K",
+            color = AccentRed,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Black
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = "KYNOVUE",
+            color = TextPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.sp
+        )
+        Text(
+            text = "+",
+            color = AccentRed,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Black
+        )
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    home: KvHome?,
+    loading: Boolean,
+    error: String?,
+    history: List<WatchProgress>,
+    myList: List<KvTitle>,
+    onRetry: () -> Unit,
+    onSelectTitle: (KvTitle) -> Unit,
+    onToggleMyList: (KvTitle) -> Unit,
+    onPlay: (KvTitle) -> Unit,
+    onResumeHistory: (WatchProgress) -> Unit,
+    onOpenSearch: () -> Unit
+) {
+    if (loading && home == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = AccentRed, strokeWidth = 3.dp)
+                Spacer(Modifier.height(14.dp))
+                BrandWordmark()
+            }
+        }
+        return
+    }
+
+    if (error != null && home == null) {
+        Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BrandWordmark()
+                Spacer(Modifier.height(16.dp))
+                Text("Could not load catalog", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(error, color = TextSecondary, fontSize = 13.sp)
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentRed)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        // Featured Hero Banner
+        home?.featured?.let { hero ->
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(470.dp)
+                        .clickable { onSelectTitle(hero) }
+                ) {
+                    KvImage(
+                        url = hero.backdrop.ifBlank { hero.poster },
+                        contentDescription = hero.title,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // Top gradient & app bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .align(Alignment.TopCenter)
+                            .background(Brush.verticalGradient(listOf(Color(0xD909090B), Color.Transparent)))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .align(Alignment.TopCenter),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BrandWordmark()
+                        IconButton(
+                            onClick = onOpenSearch,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x6609090B))
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = TextPrimary)
+                        }
+                    }
+
+                    // Bottom fade + CTA overlay
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xCC09090B), BgObsidian)
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = hero.title,
+                            color = TextPrimary,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        val meta = listOfNotNull(
+                            hero.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                            hero.year.takeIf { it.isNotBlank() },
+                            hero.runtime.takeIf { it.isNotBlank() },
+                            hero.ua.takeIf { it.isNotBlank() }
+                        ).joinToString("  •  ")
+                        if (meta.isNotBlank()) {
+                            Text(text = meta, color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { onPlay(hero) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                            val saved = myList.any { it.id == hero.id }
+                            OutlinedButton(
+                                onClick = { onToggleMyList(hero) },
+                                shape = RoundedCornerShape(8.dp),
+                                border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    if (saved) Icons.Default.Check else Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (saved) "Saved" else "My List", color = TextPrimary, fontSize = 14.sp)
+                            }
+                            IconButton(
+                                onClick = { onSelectTitle(hero) },
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x28FFFFFF))
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = "Info", tint = TextPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Continue Watching Row
+        if (history.isNotEmpty()) {
+            item {
+                Column(modifier = Modifier.padding(top = 12.dp)) {
+                    SectionHeader("Continue Watching")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(history, key = { it.parentId }) { h ->
+                            Column(
+                                modifier = Modifier
+                                    .width(190.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceCard)
+                                    .clickable { onResumeHistory(h) }
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth().height(106.dp)) {
+                                    KvImage(url = h.backdrop, contentDescription = h.title, modifier = Modifier.fillMaxSize())
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .align(Alignment.Center)
+                                            .clip(CircleShape)
+                                            .background(Color(0xAA09090B)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                    }
+                                    // Progress bar
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .align(Alignment.BottomStart)
+                                            .background(Color(0x44FFFFFF))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(h.fraction.coerceIn(0.05f, 1f))
+                                                .fillMaxHeight()
+                                                .background(AccentRed)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(h.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = h.subtitle.ifBlank { fmtTime(h.positionMs) },
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Catalog Rows
+        home?.rows?.forEach { row ->
+            item(key = row.title) {
+                val isTop10 = row.title.contains("Top 10", ignoreCase = true)
+                Column(modifier = Modifier.padding(top = 20.dp)) {
+                    SectionHeader(row.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(row.items, key = { idx, it -> "${row.title}-${it.id}-$idx" }) { idx, item ->
+                            if (isTop10 && idx < 10) {
+                                Top10Card(rank = idx + 1, item = item, onClick = { onSelectTitle(item) })
+                            } else {
+                                LandscapeCard(item = item, onClick = { onSelectTitle(item) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreScreen(onSelectTitle: (KvTitle) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var mediaType by remember { mutableStateOf("movie") }
+    var selectedGenre by remember { mutableStateOf("Action") }
+    var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query, mediaType, selectedGenre) {
+        loading = true
+        if (query.isNotBlank()) {
+            delay(350) // debounce live search
+            results = runCatching { KynovueApi.search(query) }.getOrDefault(emptyList())
+        } else {
+            results = runCatching { KynovueApi.getGenre(selectedGenre, mediaType) }.getOrDefault(emptyList())
+        }
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text("Explore", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search movies, series...", color = TextMuted) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
+            trailingIcon = {
+                if (query.isNotBlank()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = SurfaceElevated,
+                unfocusedContainerColor = SurfaceCard,
+                focusedBorderColor = AccentRed,
+                unfocusedBorderColor = Hairline,
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (query.isBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = mediaType == "movie",
+                    onClick = { mediaType = "movie" },
+                    label = { Text("Movies") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentRed,
+                        selectedLabelColor = Color.White,
+                        containerColor = SurfaceCard,
+                        labelColor = TextSecondary
+                    )
+                )
+                FilterChip(
+                    selected = mediaType == "series",
+                    onClick = { mediaType = "series" },
+                    label = { Text("Shows") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentRed,
+                        selectedLabelColor = Color.White,
+                        containerColor = SurfaceCard,
+                        labelColor = TextSecondary
+                    )
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(GENRES) { g ->
+                    val sel = selectedGenre == g
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (sel) Color.White else SurfaceCard)
+                            .border(1.dp, if (sel) Color.White else Hairline, RoundedCornerShape(20.dp))
+                            .clickable { selectedGenre = g }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = g,
+                            color = if (sel) Color.Black else TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        if (loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AccentRed, strokeWidth = 3.dp)
+            }
+        } else if (results.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (query.isNotBlank()) "No results for \"$query\"" else "No titles found",
+                    color = TextMuted,
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(results, key = { it.id }) { item ->
+                    GridCard(item = item, onClick = { onSelectTitle(item) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyListScreen(
+    myList: List<KvTitle>,
+    history: List<WatchProgress>,
+    onSelectTitle: (KvTitle) -> Unit,
+    onResumeHistory: (WatchProgress) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text("My List", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+
+        if (myList.isEmpty() && history.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Titles you save and watch will appear here.", color = TextMuted, fontSize = 14.sp)
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            if (myList.isNotEmpty()) {
+                item {
+                    SectionHeader("Saved (${myList.size})", padded = false)
+                    val rows = myList.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rows.forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { item ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        GridCard(item = item, onClick = { onSelectTitle(item) })
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (history.isNotEmpty()) {
+                item {
+                    SectionHeader("Watch History", padded = false)
+                }
+                items(history, key = { it.parentId }) { h ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceCard)
+                            .clickable { onResumeHistory(h) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(116.dp)
+                                .height(66.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                        ) {
+                            KvImage(url = h.backdrop, contentDescription = h.title, modifier = Modifier.fillMaxSize())
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .align(Alignment.BottomStart)
+                                    .background(Color(0x44FFFFFF))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(h.fraction.coerceIn(0.05f, 1f))
+                                        .fillMaxHeight()
+                                        .background(AccentRed)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(h.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = listOfNotNull(h.subtitle.takeIf { it.isNotBlank() }, fmtTime(h.positionMs)).joinToString(" • "),
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = TextPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    audioPref: String,
+    onAudioPrefChange: (String) -> Unit,
+    onClearHistory: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var statusText by remember { mutableStateOf("Tap to check") }
+    var statusOk by remember { mutableStateOf<Boolean?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text("Settings", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+
+        Text("Default Audio Language", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("hi" to "Hindi First", "en" to "English First", "orig" to "Original").forEach { (code, label) ->
+                val sel = audioPref == code
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (sel) AccentRed else SurfaceCard)
+                        .border(1.dp, if (sel) AccentRed else Hairline, RoundedCornerShape(10.dp))
+                        .clickable { onAudioPrefChange(code) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        statusText = "Checking..."
+                        scope.launch {
+                            val (ok, msg) = KynovueApi.checkHealth()
+                            statusOk = ok
+                            statusText = msg
+                        }
+                    }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Server Status", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("kynovue.bond", color = TextMuted, fontSize = 12.sp)
+                }
+                Text(
+                    text = statusText,
+                    color = when (statusOk) {
+                        true -> Color(0xFF4ADE80)
+                        false -> Color(0xFFF87171)
+                        null -> TextSecondary
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            HorizontalDivider(color = Hairline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClearHistory)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Clear Watch History", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Clear", color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            HorizontalDivider(color = Hairline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("App Version", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Kynovue+ 1.0.0", color = TextMuted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleDetailSheet(
+    preview: KvTitle,
+    store: LocalStore,
+    isInMyList: Boolean,
+    onToggleMyList: (KvTitle) -> Unit,
+    onSelectSimilar: (KvTitle) -> Unit,
+    onPlay: (PlayRequest) -> Unit,
+    onClose: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var detail by remember(preview.id) { mutableStateOf<KvDetail?>(null) }
+    var loading by remember(preview.id) { mutableStateOf(true) }
+    var selectedSeasonId by remember(preview.id) { mutableStateOf<String?>(null) }
+    var episodes by remember(preview.id) { mutableStateOf<List<KvEpisode>>(emptyList()) }
+    var epsLoading by remember(preview.id) { mutableStateOf(false) }
+
+    LaunchedEffect(preview.id) {
+        loading = true
+        runCatching { KynovueApi.getTitleDetail(preview.id) }
+            .onSuccess { d ->
+                detail = d
+                selectedSeasonId = d.seasons.firstOrNull()?.id
+                episodes = d.episodes
+            }
+        loading = false
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.88f),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
+        // Backdrop banner
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(215.dp)
+                    .background(BgObsidian)
+            ) {
+                val imgUrl = detail?.backdrop?.ifBlank { preview.backdrop } ?: preview.backdrop
+                KvImage(url = imgUrl, contentDescription = preview.title, modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, SurfaceCard)))
+                )
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x9909090B))
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Title + Metadata + Actions
+        item {
+            Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                val d = detail
+                Text(
+                    text = d?.title ?: preview.title,
+                    color = TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                val meta = listOfNotNull(
+                    (d?.rating ?: preview.rating).takeIf { it.isNotBlank() }?.let { "★ $it" },
+                    (d?.year ?: preview.year).takeIf { it.isNotBlank() },
+                    (d?.runtime ?: preview.runtime).takeIf { it.isNotBlank() },
+                    (d?.ua ?: preview.ua).takeIf { it.isNotBlank() }
+                ).joinToString("  •  ")
+                if (meta.isNotBlank()) {
+                    Text(meta, color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+
+                Spacer(Modifier.height(14.dp))
+                val saved = store.getProgressFor(preview.id)
+                val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
+                val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
+
+                Button(
+                    onClick = {
+                        onPlay(
+                            PlayRequest(
+                                parentId = preview.id,
+                                playId = firstPlayId,
+                                title = d?.title ?: preview.title,
+                                subtitle = firstSub,
+                                backdrop = d?.backdrop ?: preview.backdrop,
+                                type = d?.type ?: preview.type
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (saved != null && saved.positionMs > 5000L) "Resume (${fmtTime(saved.positionMs)})" else "Play",
+                        color = Color.Black,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { onToggleMyList(preview) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        if (isInMyList) Icons.Default.Check else Icons.Default.Add,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isInMyList) "Saved in My List" else "Add to My List", color = TextPrimary, fontSize = 14.sp)
+                }
+
+                if (loading) {
+                    Spacer(Modifier.height(18.dp))
+                    LinearProgressIndicator(color = AccentRed, trackColor = Hairline, modifier = Modifier.fillMaxWidth())
+                }
+
+                if (!d?.desc.isNullOrBlank()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                if (!d?.genre.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Genres: ${d!!.genre}", color = TextMuted, fontSize = 12.sp)
+                }
+                if (!d?.cast.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Cast: ${d!!.cast}", color = TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        // Seasons & Episodes (for Series)
+        val seasons = detail?.seasons.orEmpty()
+        if (seasons.isNotEmpty()) {
+            item {
+                Column(modifier = Modifier.padding(top = 18.dp)) {
+                    Text(
+                        "Episodes",
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(seasons, key = { it.id }) { s ->
+                            val sel = s.id == selectedSeasonId
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (sel) AccentRed else SurfaceElevated)
+                                    .clickable {
+                                        selectedSeasonId = s.id
+                                        epsLoading = true
+                                        scope.launch {
+                                            episodes = runCatching { KynovueApi.getEpisodes(s.id, preview.id) }
+                                                .getOrDefault(emptyList())
+                                            epsLoading = false
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text("Season ${s.number}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (epsLoading) {
+                        LinearProgressIndicator(
+                            color = AccentRed,
+                            trackColor = Hairline,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+                        )
+                    }
+                }
+            }
+
+            items(episodes, key = { it.id }) { ep ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onPlay(
+                                PlayRequest(
+                                    parentId = preview.id,
+                                    playId = ep.id,
+                                    title = detail?.title ?: preview.title,
+                                    subtitle = "E${ep.ep} • ${ep.title}",
+                                    backdrop = detail?.backdrop ?: preview.backdrop,
+                                    type = "t"
+                                )
+                            )
+                        }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(ep.ep, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(ep.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (ep.runtime.isNotBlank() || ep.desc.isNotBlank()) {
+                            Text(
+                                text = listOfNotNull(ep.runtime.takeIf { it.isNotBlank() }, ep.desc.takeIf { it.isNotBlank() }).joinToString(" • "),
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Play episode", tint = TextSecondary)
+                }
+            }
+        }
+
+        // More Like This
+        val similar = detail?.similar.orEmpty()
+        if (similar.isNotEmpty()) {
+            item {
+                Column(modifier = Modifier.padding(top = 18.dp)) {
+                    SectionHeader("More Like This")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(similar, key = { it.id }) { s ->
+                            LandscapeCard(item = s, onClick = { onSelectSimilar(s) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, padded: Boolean = true) {
+    Text(
+        text = title,
+        color = TextPrimary,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(
+            start = if (padded) 16.dp else 0.dp,
+            end = if (padded) 16.dp else 0.dp,
+            bottom = 10.dp
+        )
+    )
+}
+
+@Composable
+private fun LandscapeCard(item: KvTitle, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(172.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(98.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceCard)
+        ) {
+            KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
+            if (item.rating.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xBB09090B))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(item.rating, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = item.title,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun Top10Card(rank: Int, item: KvTitle, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .height(106.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Text(
+            text = "$rank",
+            color = Color(0xFF27272A),
+            fontSize = 68.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(end = 2.dp)
+        )
+        Box(
+            modifier = Modifier
+                .width(164.dp)
+                .height(96.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceCard)
+        ) {
+            KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD09090B))))
+            )
+            Text(
+                text = item.title,
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GridCard(item: KvTitle, onClick: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceCard)
+        ) {
+            KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
+            if (item.rating.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xBB09090B))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(item.rating, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = item.title,
+            color = TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (item.year.isNotBlank()) {
+            Text(item.year, color = TextMuted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun KvImage(url: String, contentDescription: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    AsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(url)
+            .addHeader("User-Agent", KynovueApi.USER_AGENT)
+            .addHeader("Referer", "${KynovueApi.BASE_URL}/")
+            .crossfade(true)
+            .build(),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+    )
+}

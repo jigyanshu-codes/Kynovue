@@ -54,13 +54,13 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val BgObsidian = Color(0xFF09090B)
-private val SurfaceCard = Color(0xFF141418)
-private val SurfaceElevated = Color(0xFF1E1E24)
+private val BgObsidian = Color(0xFF000000)
+private val SurfaceCard = Color(0xFF111114)
+private val SurfaceElevated = Color(0xFF1B1B20)
 private val AccentRed = Color(0xFFE50914)
 private val TextPrimary = Color(0xFFFFFFFF)
-private val TextSecondary = Color(0xFFB3B3B8)
-private val TextMuted = Color(0xFF8C8C94)
+private val TextSecondary = Color(0xFFB8B8C0)
+private val TextMuted = Color(0xFF8C8C96)
 private val Hairline = Color(0x1FFFFFFF)
 
 private enum class NavTab(val label: String, val icon: ImageVector) {
@@ -1021,47 +1021,52 @@ private fun TitleDetailSheet(
                 val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
                 val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
 
-                Button(
-                    onClick = {
-                        onPlay(
-                            PlayRequest(
-                                parentId = preview.id,
-                                playId = firstPlayId,
-                                title = d?.title ?: preview.title,
-                                subtitle = firstSub,
-                                backdrop = d?.backdrop ?: preview.backdrop,
-                                type = d?.type ?: preview.type
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            onPlay(
+                                PlayRequest(
+                                    parentId = preview.id,
+                                    playId = firstPlayId,
+                                    title = d?.title ?: preview.title,
+                                    subtitle = firstSub,
+                                    backdrop = d?.backdrop ?: preview.backdrop,
+                                    type = d?.type ?: preview.type
+                                )
                             )
+                        },
+                        modifier = Modifier.weight(1.3f).height(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (saved != null && saved.positionMs > 5000L) "Resume ${fmtTime(saved.positionMs)}" else "Play",
+                            color = Color.Black,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (saved != null && saved.positionMs > 5000L) "Resume (${fmtTime(saved.positionMs)})" else "Play",
-                        color = Color.Black,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    }
 
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { onToggleMyList(preview) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(
-                        if (isInMyList) Icons.Default.Check else Icons.Default.Add,
-                        contentDescription = null,
-                        tint = TextPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isInMyList) "Saved in My List" else "Add to My List", color = TextPrimary, fontSize = 14.sp)
+                    Button(
+                        onClick = { onToggleMyList(preview) },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevated)
+                    ) {
+                        Icon(
+                            if (isInMyList) Icons.Default.Check else Icons.Default.Add,
+                            contentDescription = null,
+                            tint = TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isInMyList) "Saved" else "My List", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
 
                 if (loading) {

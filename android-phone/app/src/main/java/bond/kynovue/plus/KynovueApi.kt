@@ -57,10 +57,12 @@ data class KvDetail(
     val similar: List<KvTitle>
 )
 
+data class KvSource(val label: String, val url: String)
 data class KvSubtitle(val label: String, val url: String)
 data class KvStream(
     val title: String,
     val hlsUrl: String,
+    val sources: List<KvSource>,
     val subtitles: List<KvSubtitle>,
     val mode: String,
     val cookieHeader: String,
@@ -196,9 +198,13 @@ object KynovueApi {
 
     private fun parseTitle(o: JSONObject): KvTitle {
         val id = o.optString("id")
-        val rawPoster = o.optString("poster").ifBlank { "/api/poster/$id.svg" }
+        val cdnFallback = if (id.isNotBlank()) {
+            "/api/img?url=${enc("https://imgcdn.kim/poster/h/$id.jpg")}&id=$id&v=2"
+        } else ""
+        val rawPoster = o.optString("poster").ifBlank { cdnFallback.ifBlank { "/api/poster/$id.svg" } }
         val rawBack = o.optString("cleanBackdrop")
             .ifBlank { o.optString("backdrop") }
+            .ifBlank { cdnFallback }
             .ifBlank { rawPoster }
         return KvTitle(
             id = id,
@@ -363,8 +369,18 @@ object KynovueApi {
         )
         val arr = JSONArray(listRaw)
         val entry = arr.optJSONObject(0) ?: error("No stream available")
-        val sources = entry.optJSONArray("sources") ?: error("No video sources")
-        val firstFile = sources.optJSONObject(0)?.optString("file").orEmpty()
+        val sourcesArr = entry.optJSONArray("sources") ?: error("No video sources")
+        val sourcesList = buildList {
+            for (i in 0 until sourcesArr.length()) {
+                val sObj = sourcesArr.optJSONObject(i) ?: continue
+                val f = sObj.optString("file")
+                if (f.isNotBlank()) {
+                    val lbl = sObj.optString("label").ifBlank { if (i == 0) "Auto / Full HD" else "Stream ${i + 1}" }
+                    add(KvSource(lbl, absoluteUrl(f)))
+                }
+            }
+        }
+        val firstFile = sourcesList.firstOrNull()?.url.orEmpty()
         if (firstFile.isBlank()) error("Empty stream URL")
 
         val subsArr = entry.optJSONArray("tracks") ?: JSONArray()
@@ -372,7 +388,8 @@ object KynovueApi {
             for (i in 0 until subsArr.length()) {
                 val tr = subsArr.optJSONObject(i) ?: continue
                 val f = tr.optString("file")
-                if (f.isNotBlank()) {
+                val kind = tr.optString("kind")
+                if (f.isNotBlank() && !kind.equals("thumbnails", true)) {
                     add(KvSubtitle(tr.optString("label").ifBlank { "Subtitle ${i + 1}" }, absoluteUrl(f)))
                 }
             }
@@ -380,7 +397,8 @@ object KynovueApi {
 
         return KvStream(
             title = title.ifBlank { "Now Playing" },
-            hlsUrl = absoluteUrl(firstFile),
+            hlsUrl = firstFile,
+            sources = sourcesList,
             subtitles = subs,
             mode = mode,
             cookieHeader = getCookieHeader(),

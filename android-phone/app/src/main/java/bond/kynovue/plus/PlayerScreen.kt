@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -40,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +81,17 @@ data class PlayRequest(
     val type: String = "m"
 )
 
-private enum class TrackSheet { NONE, AUDIO, SUBTITLES }
+private enum class TrackSheet { NONE, QUALITY, AUDIO, SUBTITLES }
+
+private data class VideoQualityOption(
+    val label: String,
+    val group: Tracks.Group?,
+    val trackIndex: Int,
+    val sourceUrl: String? = null
+)
 
 @OptIn(UnstableApi::class)
+@ExperimentalMaterial3Api
 @Composable
 fun PlayerScreen(
     request: PlayRequest,
@@ -89,6 +102,7 @@ fun PlayerScreen(
     val activity = context as? Activity
 
     var stream by remember { mutableStateOf<KvStream?>(null) }
+    var activeSourceUrl by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showControls by remember { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf(TrackSheet.NONE) }
@@ -100,9 +114,13 @@ fun PlayerScreen(
     var seekFlashText by remember { mutableStateOf<String?>(null) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var zoomMode by remember { mutableStateOf(false) }
+    var selectedQualityLabel by remember { mutableStateOf("Auto") }
+    var selectedSubLabel by remember { mutableStateOf("Off") }
+    var selectedAudioLabel by remember { mutableStateOf("Default") }
 
     var audioTracks by remember { mutableStateOf<List<Pair<String, Tracks.Group>>>(emptyList()) }
     var subTracks by remember { mutableStateOf<List<Pair<String, Tracks.Group>>>(emptyList()) }
+    var videoQualities by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
 
     val preferredLangs = remember {
         when (store.getAudioPref()) {
@@ -129,6 +147,37 @@ fun PlayerScreen(
     }
 
     var retrySeq by remember { mutableIntStateOf(0) }
+
+    fun loadMedia(s: KvStream, hlsUrl: String, seekMs: Long, enableSubUrl: String? = null) {
+        val dsFactory = OkHttpDataSource.Factory(KynovueApi.client)
+            .setUserAgent(s.userAgent)
+        val subConfigs = s.subtitles.take(16).map { sub ->
+            val isDefault = if (enableSubUrl != null) {
+                sub.url == enableSubUrl
+            } else {
+                sub.label.contains("English", true) && selectedSubLabel != "Off"
+            }
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLabel(sub.label)
+                .setLanguage(sub.label.take(2).lowercase())
+                .setSelectionFlags(if (isDefault) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+        val mediaItem = MediaItem.Builder()
+            .setUri(hlsUrl)
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setSubtitleConfigurations(subConfigs)
+            .build()
+        val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
+        activeSourceUrl = hlsUrl
+        player.setMediaSource(hlsSource)
+        player.prepare()
+        if (seekMs > 2000L) {
+            player.seekTo(seekMs)
+        }
+        player.playWhenReady = true
+    }
 
     // Lock landscape + immersive fullscreen while watching
     DisposableEffect(Unit) {
@@ -168,7 +217,6 @@ fun PlayerScreen(
             player.release()
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            // Restore unspecified shortly after so rotation behaves cleanly
             activity?.window?.decorView?.postDelayed({
                 activity.requestedOrientation = prevOrientation
             }, 300)
@@ -189,29 +237,16 @@ fun PlayerScreen(
         try {
             val s = KynovueApi.resolveStream(request.playId)
             stream = s
-            val dsFactory = OkHttpDataSource.Factory(KynovueApi.client)
-                .setUserAgent(s.userAgent)
-            val subConfigs = s.subtitles.take(10).map { sub ->
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLabel(sub.label)
-                    .setSelectionFlags(if (sub.label.contains("English", true)) C.SELECTION_FLAG_DEFAULT else 0)
-                    .build()
-            }
-            val mediaItem = MediaItem.Builder()
-                .setUri(s.hlsUrl)
-                .setMimeType(MimeTypes.APPLICATION_M3U8)
-                .setSubtitleConfigurations(subConfigs)
-                .build()
-            val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
-            player.setMediaSource(hlsSource)
-            player.prepare()
-
             val saved = store.getProgressFor(request.playId)
-            if (saved != null && saved.positionMs > 5000L && (saved.durationMs == 0L || saved.positionMs < saved.durationMs - 15000L)) {
-                player.seekTo(saved.positionMs)
-            }
-            player.playWhenReady = true
+            val startPos = if (saved != null && saved.positionMs > 5000L && (saved.durationMs == 0L || saved.positionMs < saved.durationMs - 15000L)) {
+                saved.positionMs
+            } else 0L
+            // Default subtitles off unless user enables
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            loadMedia(s, s.hlsUrl, startPos)
         } catch (t: Throwable) {
             errorMsg = t.message ?: "Playback failed"
         }
@@ -228,23 +263,48 @@ fun PlayerScreen(
 
             val audios = mutableListOf<Pair<String, Tracks.Group>>()
             val subs = mutableListOf<Pair<String, Tracks.Group>>()
+            val qualities = mutableListOf<VideoQualityOption>()
+
             for (group in player.currentTracks.groups) {
-                if (group.length > 0) {
-                    val fmt = group.getTrackFormat(0)
-                    when (group.type) {
-                        C.TRACK_TYPE_AUDIO -> {
+                when (group.type) {
+                    C.TRACK_TYPE_AUDIO -> {
+                        if (group.length > 0) {
+                            val fmt = group.getTrackFormat(0)
                             val label = fmt.label ?: fmt.language?.uppercase() ?: "Audio ${audios.size + 1}"
                             audios.add(label to group)
+                            if (group.isSelected && selectedAudioLabel == "Default") {
+                                selectedAudioLabel = label
+                            }
                         }
-                        C.TRACK_TYPE_TEXT -> {
+                    }
+                    C.TRACK_TYPE_TEXT -> {
+                        if (group.length > 0) {
+                            val fmt = group.getTrackFormat(0)
                             val label = fmt.label ?: fmt.language?.uppercase() ?: "Subtitle ${subs.size + 1}"
                             subs.add(label to group)
                         }
                     }
+                    C.TRACK_TYPE_VIDEO -> {
+                        for (i in 0 until group.length) {
+                            val fmt = group.getTrackFormat(i)
+                            if (fmt.height > 0) {
+                                val lbl = "${fmt.height}p"
+                                if (qualities.none { it.label == lbl }) {
+                                    qualities.add(VideoQualityOption(lbl, group, i))
+                                }
+                            }
+                        }
+                    }
                 }
             }
+
             if (audios.isNotEmpty()) audioTracks = audios
             if (subs.isNotEmpty()) subTracks = subs
+            if (qualities.isNotEmpty()) {
+                videoQualities = qualities.sortedByDescending {
+                    it.label.removeSuffix("p").toIntOrNull() ?: 0
+                }
+            }
 
             tick++
             if (tick % 10 == 0 && positionMs >= 3000L) {
@@ -383,7 +443,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xBB09090B))
+                    .background(Color(0xCC09090B))
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -395,7 +455,7 @@ fun PlayerScreen(
             }
         }
 
-        // Controls overlay
+        // Netflix-style Controls Overlay
         AnimatedVisibility(
             visible = showControls && stream != null,
             enter = fadeIn(),
@@ -409,13 +469,13 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = request.title,
@@ -447,7 +507,7 @@ fun PlayerScreen(
                 // Center transport controls
                 Row(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(38.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -455,26 +515,20 @@ fun PlayerScreen(
                             player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
                             seekFlashText = "-10s"
                         },
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x66000000))
+                        modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.Replay10, contentDescription = "Back 10s", tint = Color.White, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.Replay10, contentDescription = "Back 10s", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
 
                     IconButton(
                         onClick = { if (player.isPlaying) player.pause() else player.play() },
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x99000000))
+                        modifier = Modifier.size(68.dp)
                     ) {
                         Icon(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(52.dp)
                         )
                     }
 
@@ -483,22 +537,19 @@ fun PlayerScreen(
                             player.seekTo((player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L)))
                             seekFlashText = "+10s"
                         },
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x66000000))
+                        modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.Forward10, contentDescription = "Forward 10s", tint = Color.White, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Default.Forward10, contentDescription = "Forward 10s", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
                 }
 
-                // Bottom scrub bar + track buttons
+                // Bottom slim Netflix scrub bar + Speed / Quality / Audio / Subtitles
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                        .padding(horizontal = 24.dp, vertical = 14.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
                     val displayedPos = if (isScrubbing && durationMs > 0L) (scrubValue * durationMs).toLong() else positionMs
                     val sliderVal = if (isScrubbing) scrubValue else if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -507,7 +558,7 @@ fun PlayerScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(fmtTime(displayedPos), color = Color.White, fontSize = 12.sp)
+                        Text(fmtTime(displayedPos), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Slider(
                             value = sliderVal,
                             onValueChange = {
@@ -520,144 +571,292 @@ fun PlayerScreen(
                                 }
                                 isScrubbing = false
                             },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFFE50914),
-                                activeTrackColor = Color(0xFFE50914),
-                                inactiveTrackColor = Color(0x55FFFFFF)
-                            ),
+                            thumb = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE50914))
+                                )
+                            },
+                            track = { state ->
+                                val frac = ((state.value - state.valueRange.start) /
+                                    (state.valueRange.endInclusive - state.valueRange.start)).coerceIn(0f, 1f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(Color(0x55FFFFFF))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
+                                            .background(Color(0xFFE50914))
+                                    )
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 12.dp)
+                                .height(24.dp)
                         )
                         Text(fmtTime(durationMs), color = Color(0xFFD4D4D8), fontSize = 12.sp)
                     }
 
+                    Spacer(Modifier.height(6.dp))
+
+                    val hasSubOptions = subTracks.isNotEmpty() || stream?.subtitles?.isNotEmpty() == true
+                    val hasQualityOptions = videoQualities.isNotEmpty() || (stream?.sources?.size ?: 0) > 1
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-                                    val next = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
-                                    playbackSpeed = next
-                                    player.playbackParameters = PlaybackParameters(next)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("${playbackSpeed}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
-
-                        if (audioTracks.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { activeSheet = TrackSheet.AUDIO }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Audiotrack, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Audio (${audioTracks.size})", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        ControlAction(
+                            icon = Icons.Default.Speed,
+                            label = "Speed (${playbackSpeed}x)",
+                            onClick = {
+                                val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                                val next = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
+                                playbackSpeed = next
+                                player.playbackParameters = PlaybackParameters(next)
                             }
-                        }
+                        )
 
-                        if (subTracks.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { activeSheet = TrackSheet.SUBTITLES }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Subtitles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Subtitles", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
+                        ControlAction(
+                            icon = Icons.Default.HighQuality,
+                            label = "Quality ($selectedQualityLabel)",
+                            enabled = hasQualityOptions || true,
+                            onClick = { activeSheet = TrackSheet.QUALITY }
+                        )
+
+                        ControlAction(
+                            icon = Icons.Default.Audiotrack,
+                            label = if (audioTracks.size > 1) "Audio (${audioTracks.size})" else "Audio",
+                            onClick = { activeSheet = TrackSheet.AUDIO }
+                        )
+
+                        ControlAction(
+                            icon = Icons.Default.Subtitles,
+                            label = if (selectedSubLabel == "Off") "Subtitles" else "CC: $selectedSubLabel",
+                            onClick = { activeSheet = TrackSheet.SUBTITLES }
+                        )
                     }
                 }
             }
         }
 
-        // Audio / Subtitle selector panel
+        // Track / Quality / Subtitle selector overlay
         if (activeSheet != TrackSheet.NONE) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x99000000))
+                    .background(Color(0xAA000000))
                     .clickable { activeSheet = TrackSheet.NONE }
             ) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .width(320.dp)
-                        .heightIn(max = 280.dp)
+                        .width(340.dp)
+                        .heightIn(max = 300.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF141418))
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                         .clickable(enabled = false) {}
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = if (activeSheet == TrackSheet.AUDIO) "Audio Language" else "Subtitles",
+                        text = when (activeSheet) {
+                            TrackSheet.QUALITY -> "Video Quality"
+                            TrackSheet.AUDIO -> "Audio Language"
+                            TrackSheet.SUBTITLES -> "Subtitles"
+                            TrackSheet.NONE -> ""
+                        },
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(10.dp))
+
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (activeSheet == TrackSheet.SUBTITLES) {
-                            item {
-                                Text(
-                                    text = "Off",
-                                    color = Color(0xFFD4D4D8),
-                                    fontSize = 15.sp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0x1FFFFFFF))
-                                        .clickable {
-                                            player.trackSelectionParameters = player.trackSelectionParameters
-                                                .buildUpon()
-                                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                                                .build()
-                                            activeSheet = TrackSheet.NONE
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
-                        val list = if (activeSheet == TrackSheet.AUDIO) audioTracks else subTracks
-                        itemsIndexed(list) { _, (label, group) ->
-                            Text(
-                                text = label,
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x1FFFFFFF))
-                                    .clickable {
-                                        val b = player.trackSelectionParameters.buildUpon()
-                                        if (activeSheet == TrackSheet.SUBTITLES) {
-                                            b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                        }
-                                        b.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
-                                        player.trackSelectionParameters = b.build()
+                        when (activeSheet) {
+                            TrackSheet.QUALITY -> {
+                                item {
+                                    SheetOptionRow("Auto (Recommended)", selectedQualityLabel == "Auto") {
+                                        player.trackSelectionParameters = player.trackSelectionParameters
+                                            .buildUpon()
+                                            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                                            .build()
+                                        selectedQualityLabel = "Auto"
                                         activeSheet = TrackSheet.NONE
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
+                                }
+                                itemsIndexed(videoQualities) { _, q ->
+                                    SheetOptionRow(q.label, selectedQualityLabel == q.label) {
+                                        q.group?.let { grp ->
+                                            player.trackSelectionParameters = player.trackSelectionParameters
+                                                .buildUpon()
+                                                .setOverrideForType(TrackSelectionOverride(grp.mediaTrackGroup, q.trackIndex))
+                                                .build()
+                                            selectedQualityLabel = q.label
+                                        }
+                                        activeSheet = TrackSheet.NONE
+                                    }
+                                }
+                                val extraSources = stream?.sources.orEmpty()
+                                if (extraSources.size > 1) {
+                                    itemsIndexed(extraSources) { _, src ->
+                                        val isCur = activeSourceUrl == src.url
+                                        SheetOptionRow("Source: ${src.label}", isCur) {
+                                            stream?.let { s ->
+                                                val pos = player.currentPosition
+                                                selectedQualityLabel = src.label
+                                                loadMedia(s, src.url, pos)
+                                            }
+                                            activeSheet = TrackSheet.NONE
+                                        }
+                                    }
+                                }
+                            }
+
+                            TrackSheet.AUDIO -> {
+                                if (audioTracks.isEmpty()) {
+                                    item {
+                                        Text("Default audio track", color = Color(0xFFA1A1AA), fontSize = 14.sp)
+                                    }
+                                } else {
+                                    itemsIndexed(audioTracks) { _, (label, group) ->
+                                        SheetOptionRow(label, selectedAudioLabel == label) {
+                                            player.trackSelectionParameters = player.trackSelectionParameters
+                                                .buildUpon()
+                                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                                                .build()
+                                            selectedAudioLabel = label
+                                            activeSheet = TrackSheet.NONE
+                                        }
+                                    }
+                                }
+                            }
+
+                            TrackSheet.SUBTITLES -> {
+                                item {
+                                    SheetOptionRow("Off", selectedSubLabel == "Off") {
+                                        player.trackSelectionParameters = player.trackSelectionParameters
+                                            .buildUpon()
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                            .build()
+                                        selectedSubLabel = "Off"
+                                        activeSheet = TrackSheet.NONE
+                                    }
+                                }
+                                if (subTracks.isNotEmpty()) {
+                                    itemsIndexed(subTracks) { _, (label, group) ->
+                                        SheetOptionRow(label, selectedSubLabel == label) {
+                                            player.trackSelectionParameters = player.trackSelectionParameters
+                                                .buildUpon()
+                                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
+                                                .build()
+                                            selectedSubLabel = label
+                                            activeSheet = TrackSheet.NONE
+                                        }
+                                    }
+                                } else {
+                                    val rawSubs = stream?.subtitles.orEmpty()
+                                    if (rawSubs.isEmpty()) {
+                                        item {
+                                            Text(
+                                                "No subtitles available for this stream.",
+                                                color = Color(0xFFA1A1AA),
+                                                fontSize = 13.sp,
+                                                modifier = Modifier.padding(top = 6.dp)
+                                            )
+                                        }
+                                    } else {
+                                        itemsIndexed(rawSubs) { _, sub ->
+                                            SheetOptionRow(sub.label, selectedSubLabel == sub.label) {
+                                                stream?.let { s ->
+                                                    val pos = player.currentPosition
+                                                    selectedSubLabel = sub.label
+                                                    player.trackSelectionParameters = player.trackSelectionParameters
+                                                        .buildUpon()
+                                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                        .build()
+                                                    loadMedia(s, activeSourceUrl.ifBlank { s.hlsUrl }, pos, sub.url)
+                                                }
+                                                activeSheet = TrackSheet.NONE
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            TrackSheet.NONE -> {}
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ControlAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (enabled) Color.White else Color(0x66FFFFFF),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            color = if (enabled) Color.White else Color(0x66FFFFFF),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SheetOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Color(0x33E50914) else Color(0x18FFFFFF))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color(0xFFD4D4D8),
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFFE50914), modifier = Modifier.size(18.dp))
         }
     }
 }

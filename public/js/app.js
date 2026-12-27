@@ -387,12 +387,16 @@ function formatQualityNumber(raw) {
 function renderCardMeta(el, info) {
   if (!info) return;
   const resNum = formatQualityNumber(info.hdsd);
+  const ratingBadge = info.rating
+    ? `<span class="meta-rating">★ ${info.rating}</span>`
+    : (info.match ? `<span class="meta-match">${info.match}</span>` : '');
   el.innerHTML = [
+    ratingBadge,
     info.year ? `<span>${info.year}</span>` : '',
     info.runtime ? `<span>${info.runtime}</span>` : '',
-    resNum ? `<span class="tag-pill">${resNum}</span>` : '',
-    info.ua ? `<span class="tag-pill">${info.ua}</span>` : ''
-  ].join('');
+    info.ua ? `<span class="tag-pill">${info.ua}</span>` : '',
+    resNum && !info.ua ? `<span class="tag-pill">${resNum}</span>` : ''
+  ].filter(Boolean).join('');
 }
 
 function createCard(item, opts = {}) {

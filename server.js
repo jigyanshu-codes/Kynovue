@@ -953,6 +953,7 @@ app.get('/api/genre', async (req, res) => {
       id: sid,
       title: tName,
       year: raw.year || raw.y || '',
+      rating: raw.rating || '',
       type: itemType || type,
       ua: raw.ua || '',
       runtime: raw.runtime || '',

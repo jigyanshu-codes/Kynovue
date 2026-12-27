@@ -1290,7 +1290,34 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 .title-card-mini {
-  display: none !important;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 18px;
+  margin-top: 3px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.title-card:hover .title-card-mini,
+.title-card:focus-within .title-card-mini {
+  opacity: 1;
+}
+
+.meta-rating {
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.meta-match {
+  color: var(--match);
+  font-weight: 600;
 }
 
 .title-card-mini > * {

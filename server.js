@@ -399,7 +399,7 @@ async function probeUpstreamAlive() {
     const fn = proxyFetch || fetch;
     const opts = {
       method: 'HEAD',
-      redirect: 'manual',
+      redirect: 'follow',
       signal: ctrl.signal,
       headers: { 'User-Agent': UPSTREAM_UA }
     };
@@ -933,7 +933,9 @@ app.post('/api/play', async (req, res) => {
       });
       const parsed = JSON.parse(text);
       if (parsed && isValidPlayToken(parsed.h)) {
-        return res.json({ ...parsed, playerBase: resolvePlayerOrigin(parsed.u), mode: 'cinema' });
+        const dynamicBase = resolvePlayerOrigin(parsed.u);
+        upstreamGuard.playerOrigin = dynamicBase;
+        return res.json({ ...parsed, playerBase: dynamicBase, mode: 'cinema' });
       }
     } catch { /* fall through */ }
   }

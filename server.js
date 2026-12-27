@@ -364,6 +364,104 @@ function rewritePlaylistEntry(id, entry, req) {
   return clone;
 }
 
+// ─── Automatic Upstream Health Guard (Safe Maintenance Mode) ──────────────
+const MAINTENANCE_HTML_PATH = path.join(__dirname, 'public', 'maintenance.html');
+const upstreamGuard = {
+  maintenance: false,
+  consecutiveFails: 0,
+  lastCheckAt: 0,
+  lastOkAt: 0,
+  timer: null,
+  playerOrigin: PLAYER_URL,
+  inFlight: false
+};
+
+function getGuardBackoffMs() {
+  if (!upstreamGuard.maintenance) {
+    // Quick 15s confirmation on first miss so maintenance engages promptly without spamming
+    if (upstreamGuard.consecutiveFails === 1) return 15000;
+    // Healthy: light check every 5 minutes (+ up to 30s jitter) to avoid rate limits
+    return 5 * 60 * 1000 + Math.floor(Math.random() * 30000);
+  }
+  // Down: gentle backoff 60s -> 90s -> 120s -> 180s max
+  const steps = [60000, 90000, 120000, 180000];
+  const idx = Math.min(Math.max(0, upstreamGuard.consecutiveFails - 1), steps.length - 1);
+  return steps[idx] + Math.floor(Math.random() * 10000);
+}
+
+async function probeUpstreamAlive() {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const fn = proxyFetch || fetch;
+    const opts = {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: ctrl.signal,
+      headers: { 'User-Agent': UPSTREAM_UA }
+    };
+    if (proxyDispatcher) opts.dispatcher = proxyDispatcher;
+    const r = await fn(upstreamGuard.playerOrigin + '/', opts);
+    clearTimeout(tid);
+    // Any non-5xx HTTP response (200/301/302/403/404) proves the origin responded
+    return r.status > 0 && r.status < 500;
+  } catch {
+    clearTimeout(tid);
+    return false;
+  }
+}
+
+async function runHealthGuardCheck() {
+  if (upstreamGuard.inFlight) return;
+  upstreamGuard.inFlight = true;
+  upstreamGuard.lastCheckAt = Date.now();
+  try {
+    const alive = await probeUpstreamAlive();
+    if (alive) {
+      if (upstreamGuard.maintenance) {
+        console.log('[guard] Upstream recovered — exiting maintenance safe mode.');
+      }
+      upstreamGuard.maintenance = false;
+      upstreamGuard.consecutiveFails = 0;
+      upstreamGuard.lastOkAt = Date.now();
+    } else {
+      upstreamGuard.consecutiveFails += 1;
+      if (!upstreamGuard.maintenance && upstreamGuard.consecutiveFails >= 2) {
+        upstreamGuard.maintenance = true;
+        console.warn('[guard] Upstream unreachable — entering maintenance safe mode.');
+      }
+    }
+  } finally {
+    upstreamGuard.inFlight = false;
+    scheduleNextGuardCheck();
+  }
+}
+
+function scheduleNextGuardCheck() {
+  if (upstreamGuard.timer) clearTimeout(upstreamGuard.timer);
+  upstreamGuard.timer = setTimeout(runHealthGuardCheck, getGuardBackoffMs());
+  if (upstreamGuard.timer.unref) upstreamGuard.timer.unref();
+}
+
+function startHealthGuard() {
+  // Initial check 3s after boot so the site switches to maintenance right away if origin is down
+  upstreamGuard.timer = setTimeout(runHealthGuardCheck, 3000);
+  if (upstreamGuard.timer.unref) upstreamGuard.timer.unref();
+}
+
+// Intercept all routes when in Maintenance Safe Mode (zero APIs or internals exposed)
+app.use((req, res, next) => {
+  if (!upstreamGuard.maintenance) return next();
+  const p = (req.path || '/').toLowerCase();
+  if (p === '/favicon.ico') return res.status(204).end();
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Retry-After', '60');
+  if (p.startsWith('/api/')) {
+    return res.status(503).json({ status: 'maintenance' });
+  }
+  return res.status(503).sendFile(MAINTENANCE_HTML_PATH, SEND_FILE_OPTS);
+});
+
 // ─── Page routes (issue signed HttpOnly session + CSRF cookie) ────────────
 app.get('/', (req, res) => {
   issueSessionCookies(req, res);
@@ -1500,4 +1598,6 @@ app.listen(PORT, () => {
 
   // Start Chromium CF clearance refresh loop (non-blocking)
   cfRefresh.startRefreshLoop();
+  // Start rate-limit-safe upstream health guard (auto maintenance safe mode)
+  startHealthGuard();
 });

@@ -493,8 +493,9 @@ setInterval(() => {
 }, 2 * 60 * 1000).unref();
 
 app.use('/api/cli', express.text({ type: 'text/plain', limit: '8kb' }), (req, res, next) => {
-  const ip = req.socket?.remoteAddress || req.ip || '';
-  if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') {
+  const realIp = req.ip || req.socket?.remoteAddress || '';
+  const hasForwarded = Boolean(req.get('x-forwarded-for'));
+  if (hasForwarded || (realIp !== '127.0.0.1' && realIp !== '::1' && realIp !== '::ffff:127.0.0.1')) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   next();

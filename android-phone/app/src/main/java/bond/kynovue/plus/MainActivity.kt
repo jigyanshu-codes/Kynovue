@@ -50,6 +50,8 @@ import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,12 +81,23 @@ private val GENRES = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Share KynovueApi's CookieJar OkHttpClient with Coil + enable SVG decoder
+        // Share KynovueApi's pooled OkHttpClient with Coil + fast memory/disk cache + SVG decoder
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient(KynovueApi.client)
+                .memoryCache {
+                    MemoryCache.Builder(this)
+                        .maxSizePercent(0.25)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(cacheDir.resolve("kv_images"))
+                        .maxSizeBytes(250L * 1024L * 1024L)
+                        .build()
+                }
                 .components { add(SvgDecoder.Factory()) }
-                .crossfade(true)
+                .crossfade(120)
                 .build()
         )
         enableEdgeToEdge(

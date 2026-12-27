@@ -151,19 +151,20 @@ fun PlayerScreen(
     fun loadMedia(s: KvStream, hlsUrl: String, seekMs: Long, enableSubUrl: String? = null) {
         val dsFactory = OkHttpDataSource.Factory(KynovueApi.client)
             .setUserAgent(s.userAgent)
-        val subConfigs = s.subtitles.take(16).map { sub ->
-            val isDefault = if (enableSubUrl != null) {
-                sub.url == enableSubUrl
-            } else {
-                sub.label.contains("English", true) && selectedSubLabel != "Off"
-            }
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
-                .setMimeType(MimeTypes.TEXT_VTT)
-                .setLabel(sub.label)
-                .setLanguage(sub.label.take(2).lowercase())
-                .setSelectionFlags(if (isDefault) C.SELECTION_FLAG_DEFAULT else 0)
-                .build()
-        }
+        // Only attach the chosen subtitle track (saves up to 16 parallel requests at startup)
+        val subConfigs = if (enableSubUrl != null) {
+            val chosen = s.subtitles.firstOrNull { it.url == enableSubUrl }
+            if (chosen != null) {
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(chosen.url))
+                        .setMimeType(MimeTypes.TEXT_VTT)
+                        .setLabel(chosen.label)
+                        .setLanguage(chosen.label.take(2).lowercase())
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                )
+            } else emptyList()
+        } else emptyList()
         val mediaItem = MediaItem.Builder()
             .setUri(hlsUrl)
             .setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -752,7 +753,23 @@ fun PlayerScreen(
                                         activeSheet = TrackSheet.NONE
                                     }
                                 }
-                                if (subTracks.isNotEmpty()) {
+                                val rawSubs = stream?.subtitles.orEmpty()
+                                if (rawSubs.isNotEmpty()) {
+                                    itemsIndexed(rawSubs) { _, sub ->
+                                        SheetOptionRow(sub.label, selectedSubLabel == sub.label) {
+                                            stream?.let { s ->
+                                                val pos = player.currentPosition
+                                                selectedSubLabel = sub.label
+                                                player.trackSelectionParameters = player.trackSelectionParameters
+                                                    .buildUpon()
+                                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                                    .build()
+                                                loadMedia(s, activeSourceUrl.ifBlank { s.hlsUrl }, pos, sub.url)
+                                            }
+                                            activeSheet = TrackSheet.NONE
+                                        }
+                                    }
+                                } else if (subTracks.isNotEmpty()) {
                                     itemsIndexed(subTracks) { _, (label, group) ->
                                         SheetOptionRow(label, selectedSubLabel == label) {
                                             player.trackSelectionParameters = player.trackSelectionParameters
@@ -765,31 +782,13 @@ fun PlayerScreen(
                                         }
                                     }
                                 } else {
-                                    val rawSubs = stream?.subtitles.orEmpty()
-                                    if (rawSubs.isEmpty()) {
-                                        item {
-                                            Text(
-                                                "No subtitles available for this stream.",
-                                                color = Color(0xFFA1A1AA),
-                                                fontSize = 13.sp,
-                                                modifier = Modifier.padding(top = 6.dp)
-                                            )
-                                        }
-                                    } else {
-                                        itemsIndexed(rawSubs) { _, sub ->
-                                            SheetOptionRow(sub.label, selectedSubLabel == sub.label) {
-                                                stream?.let { s ->
-                                                    val pos = player.currentPosition
-                                                    selectedSubLabel = sub.label
-                                                    player.trackSelectionParameters = player.trackSelectionParameters
-                                                        .buildUpon()
-                                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                                        .build()
-                                                    loadMedia(s, activeSourceUrl.ifBlank { s.hlsUrl }, pos, sub.url)
-                                                }
-                                                activeSheet = TrackSheet.NONE
-                                            }
-                                        }
+                                    item {
+                                        Text(
+                                            "No subtitles available for this stream.",
+                                            color = Color(0xFFA1A1AA),
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
                                     }
                                 }
                             }

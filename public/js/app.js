@@ -1063,25 +1063,29 @@ function rankClientSearch(items, q) {
 
 function handleOverlayQueryChange(immediate = false) {
   const q = els.searchOverlayInput.value.trim();
-  const instantItems = q ? rankClientSearch(localCatalogSearch(q), q) : localCatalogSearch('');
-  renderSearchSuggestions(instantItems, q);
-  renderSearchGrid(instantItems, q, Boolean(q));
-
   clearTimeout(overlaySearchTimer);
-  if (!q) return;
+
+  if (!q) {
+    const popular = localCatalogSearch('');
+    renderSearchSuggestions(popular, '');
+    renderSearchGrid(popular, '', false);
+    return;
+  }
+
+  // Never flash stale local-catalog hits that jump when real results arrive
+  renderSearchSuggestions([], q);
+  renderSearchGrid([], q, true);
 
   overlaySearchTimer = setTimeout(async () => {
     try {
       const data = await api.search(q);
       if (els.searchOverlayInput.value.trim() !== q) return;
       const remote = data.searchResult || [];
-      // Put ranked server results FIRST, then any unique local matches
-      const merged = rankClientSearch([...remote, ...instantItems], q);
-      renderSearchSuggestions(merged, q);
-      renderSearchGrid(merged, q, false);
+      renderSearchSuggestions(remote, q);
+      renderSearchGrid(remote, q, false);
     } catch {
       if (els.searchOverlayInput.value.trim() === q) {
-        renderSearchGrid(instantItems, q, false);
+        renderSearchGrid([], q, false);
       }
     }
   }, immediate ? 20 : 180);

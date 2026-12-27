@@ -87,9 +87,11 @@ object KynovueApi {
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val orig = chain.request()
-            // Fast path: unwrap /api/hls-seg?url=<cdn> straight to the CDN (35x faster: 607 KB/s vs 17 KB/s).
-            // Automatically falls back to the proxied /api/hls-seg URL if direct CDN fails.
-            if (orig.url.host.endsWith("kynovue.bond") && orig.url.encodedPath == "/api/hls-seg") {
+            // Fast path: unwrap /api/hls-seg AND /api/hls-proxy straight to the CDN
+            // (35x faster segments + skips Oracle VM hop on variant playlists too!).
+            // Automatically falls back to the proxied URL if direct CDN ever rejects.
+            val path = orig.url.encodedPath
+            if (orig.url.host.endsWith("kynovue.bond") && (path == "/api/hls-seg" || path == "/api/hls-proxy")) {
                 val directTarget = orig.url.queryParameter("url")
                 if (!directTarget.isNullOrBlank() && directTarget.startsWith("https://")) {
                     val directReq = orig.newBuilder()
@@ -277,8 +279,11 @@ object KynovueApi {
         }.getOrElse { false to (it.message ?: "Unreachable") }
     }
 
-    suspend fun getHome(): KvHome {
-        val root = JSONObject(getJson("/api/home"))
+    private val streamCache = mutableMapOf<String, Pair<Long, KvStream>>()
+    private val searchCache = mutableMapOf<String, List<KvTitle>>()
+
+    fun parseHomeJson(raw: String): KvHome {
+        val root = JSONObject(raw)
         val featured = root.optJSONObject("featured")?.let(::parseTitle)
         val rowsArr = root.optJSONArray("rows") ?: JSONArray()
         val rows = buildList {
@@ -299,17 +304,27 @@ object KynovueApi {
         return KvHome(featured, rows)
     }
 
+    suspend fun getHome(store: LocalStore? = null): KvHome {
+        val raw = getJson("/api/home")
+        store?.saveCachedHomeJson(raw)
+        return parseHomeJson(raw)
+    }
+
     suspend fun search(query: String): List<KvTitle> {
-        if (query.isBlank()) return emptyList()
+        val key = query.trim().lowercase()
+        if (key.isBlank()) return emptyList()
+        searchCache[key]?.let { return it }
         val root = JSONObject(getJson("/api/search?q=${enc(query.trim())}"))
         val arr = root.optJSONArray("searchResult") ?: return emptyList()
-        return buildList {
+        val result = buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val t = parseTitle(o)
                 if (t.id.isNotBlank()) add(t)
             }
         }
+        if (result.isNotEmpty()) searchCache[key] = result
+        return result
     }
 
     suspend fun getGenre(genre: String, type: String): List<KvTitle> {
@@ -393,6 +408,9 @@ object KynovueApi {
     }
 
     suspend fun resolveStream(playId: String): KvStream {
+        streamCache[playId]?.let { (ts, cached) ->
+            if (System.currentTimeMillis() - ts < 10 * 60 * 1000L) return cached
+        }
         val playRes = JSONObject(postJson("/api/play", """{"id":"$playId"}"""))
         val token = playRes.optString("h")
         val cleanIn = if (token.startsWith("in=")) token.removePrefix("in=") else token
@@ -438,7 +456,7 @@ object KynovueApi {
             }
         }
 
-        return KvStream(
+        val resolved = KvStream(
             title = title.ifBlank { "Now Playing" },
             hlsUrl = firstFile,
             sources = sourcesList,
@@ -447,5 +465,7 @@ object KynovueApi {
             cookieHeader = getCookieHeader(),
             userAgent = USER_AGENT
         )
+        streamCache[playId] = System.currentTimeMillis() to resolved
+        return resolved
     }
 }

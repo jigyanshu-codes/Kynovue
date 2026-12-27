@@ -130,8 +130,14 @@ private fun KynovuePlusApp() {
     val scope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
-    var home by remember { mutableStateOf<KvHome?>(null) }
-    var homeLoading by remember { mutableStateOf(true) }
+    var home by remember {
+        mutableStateOf(
+            store.getCachedHomeJson()?.let { raw ->
+                runCatching { KynovueApi.parseHomeJson(raw) }.getOrNull()
+            }
+        )
+    }
+    var homeLoading by remember { mutableStateOf(home == null) }
     var homeError by remember { mutableStateOf<String?>(null) }
 
     var myList by remember { mutableStateOf(store.getMyList()) }
@@ -141,13 +147,20 @@ private fun KynovuePlusApp() {
     var activeTitle by remember { mutableStateOf<KvTitle?>(null) }
     var playRequest by remember { mutableStateOf<PlayRequest?>(null) }
 
+    val localCatalog = remember(home) {
+        buildList {
+            home?.featured?.let(::add)
+            home?.rows?.forEach { addAll(it.items) }
+        }.distinctBy { it.id }
+    }
+
     fun loadHome() {
         scope.launch {
-            homeLoading = true
+            if (home == null) homeLoading = true
             homeError = null
-            runCatching { KynovueApi.getHome() }
+            runCatching { KynovueApi.getHome(store) }
                 .onSuccess { home = it }
-                .onFailure { homeError = it.message ?: "Failed to connect" }
+                .onFailure { if (home == null) homeError = it.message ?: "Failed to connect" }
             homeLoading = false
         }
     }
@@ -250,6 +263,7 @@ private fun KynovuePlusApp() {
                 )
 
                 NavTab.EXPLORE -> ExploreScreen(
+                    localCatalog = localCatalog,
                     onSelectTitle = { activeTitle = it }
                 )
 
@@ -608,7 +622,10 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ExploreScreen(onSelectTitle: (KvTitle) -> Unit) {
+private fun ExploreScreen(
+    localCatalog: List<KvTitle>,
+    onSelectTitle: (KvTitle) -> Unit
+) {
     var query by remember { mutableStateOf("") }
     var mediaType by remember { mutableStateOf("movie") }
     var selectedGenre by remember { mutableStateOf("Action") }
@@ -616,14 +633,31 @@ private fun ExploreScreen(onSelectTitle: (KvTitle) -> Unit) {
     var loading by remember { mutableStateOf(false) }
 
     LaunchedEffect(query, mediaType, selectedGenre) {
-        loading = true
         if (query.isNotBlank()) {
-            delay(350) // debounce live search
-            results = runCatching { KynovueApi.search(query) }.getOrDefault(emptyList())
+            val q = query.trim().lowercase()
+            // 0ms instant local matches while live global search runs
+            val localMatches = localCatalog.filter {
+                it.title.lowercase().contains(q)
+            }.take(12)
+            if (localMatches.isNotEmpty()) {
+                results = localMatches
+                loading = false
+            } else {
+                loading = true
+            }
+            delay(220)
+            val remote = runCatching { KynovueApi.search(query) }.getOrDefault(emptyList())
+            if (remote.isNotEmpty()) {
+                results = remote
+            } else if (localMatches.isEmpty()) {
+                results = emptyList()
+            }
+            loading = false
         } else {
+            loading = true
             results = runCatching { KynovueApi.getGenre(selectedGenre, mediaType) }.getOrDefault(emptyList())
+            loading = false
         }
-        loading = false
     }
 
     Column(

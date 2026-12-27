@@ -139,4 +139,18 @@ class LocalStore(context: Context) {
     fun setAudioPref(lang: String) {
         prefs.edit().putString("audio_pref", lang).apply()
     }
+
+    fun getCachedHomeJson(): String? = prefs.getString("cached_home_json", null)
+
+    fun saveCachedHomeJson(json: String) {
+        if (json.isNotBlank()) {
+            prefs.edit().putString("cached_home_json", json).apply()
+        }
+    }
+
+    fun getSavedCookie(name: String): String = prefs.getString("cookie_$name", "") ?: ""
+
+    fun saveCookie(name: String, value: String) {
+        prefs.edit().putString("cookie_$name", value).apply()
+    }
 }

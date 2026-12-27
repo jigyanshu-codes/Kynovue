@@ -180,8 +180,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 .pinning-header.scrolled {
-  background: rgba(12, 12, 14, 0.96);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: #0c0c0e;
+  border-bottom: none;
 }
 
 .header-right {
@@ -1150,12 +1150,26 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 .title-card-mini {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 20px;
+}
+
+.title-card-mini > * {
+  flex-shrink: 0;
+}
+
+.title-card-mini .badge,
+.title-card-mini .card-badge {
+  font-size: 10px;
+  padding: 1px 5px;
 }
 
 /* ── Top 10 Ranked Cards ────────────────────────────────────────────────── */

@@ -669,7 +669,6 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   padding: 0 4% 52px;
   overflow: hidden;
   background: #09090b;
-  contain: layout style paint;
 }
 
 .billboard-bg {
@@ -1128,6 +1127,17 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   font-size: 13px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.genre-grid-wrap .explore-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 22px 18px;
+}
+
+.genre-grid-wrap .title-card {
+  flex: none;
+  width: 100%;
 }
 
 /* ── Instant Modal Skeleton & Inline Error State ───────────────────────── */

@@ -189,7 +189,7 @@ async function renderGenreResults(genre, type) {
       const grid = document.createElement('div');
       grid.className = 'explore-grid';
       for (const item of items) {
-        grid.appendChild(createTitleCard(item));
+        grid.appendChild(createCard(item));
       }
       wrap.appendChild(grid);
     }

@@ -613,39 +613,222 @@ app.get('/api/status', (_req, res) => {
   });
 });
 
-// ─── Home catalog ─────────────────────────────────────────────────────────
-app.get('/api/home', async (_req, res) => {
-  if (!homePayloadCache || Date.now() > homePayloadCache.exp) {
-    const data = catalog.getHomeCatalog();
+// ─── Live Dynamic Home Catalog (auto-refreshes every 30 min via Redis) ────
+const LIVE_HOME_CACHE_KEY = 'kv:home:live';
+let liveHomeRefreshing = false;
 
-    data.rows = (data.rows || [])
-      .filter((row) => !/^continue watching/i.test(row.title || ''))
-      .map((row) => ({
-        ...row,
-        items: (row.items || []).map((item) => {
-          const art = tmdb.getCachedArtwork(item.id);
-          return {
-            ...item,
-            poster: proxyImgUrl(item.poster, item.id),
-            backdrop: proxyImgUrl(item.backdrop, item.id),
-            cleanBackdrop: art?.backdrop || '',
-            logo: art?.logo || ''
-          };
+async function resolveMetaForLiveId(sid) {
+  const local = catalog.getTitleDetails(sid);
+  if (local?.title && !/^(NetMirror )?Title #\d+$/.test(local.title)) {
+    return {
+      title: local.title,
+      year: local.year || '',
+      type: local.type || 'm',
+      ua: local.ua || '',
+      runtime: local.runtime || '',
+      hdsd: local.hdsd || 'HD',
+      desc: local.desc || ''
+    };
+  }
+  const known = knownTitles.get(sid);
+  if (known?.title) {
+    return {
+      title: known.title,
+      year: known.year || '',
+      type: known.type || 'm',
+      ua: '',
+      runtime: '',
+      hdsd: 'HD',
+      desc: ''
+    };
+  }
+  const cached = await redisCache.getJson(`kv:title:${sid}`);
+  if (cached?.title) {
+    knownTitles.set(sid, cached);
+    return {
+      title: cached.title,
+      year: cached.year || '',
+      type: cached.type || 'm',
+      ua: cached.ua || '',
+      runtime: cached.runtime || '',
+      hdsd: cached.hdsd || 'HD',
+      desc: cached.desc || ''
+    };
+  }
+  return null;
+}
+
+async function fetchLiveHomeCatalog() {
+  if (UPSTREAM_MODE === 'demo' || upstreamState.cloudflareChallenge) return null;
+  try {
+    const { text: html } = await fetchUpstream(`${UPSTREAM_URL}/home`, {
+      headers: { Referer: `${UPSTREAM_URL}/` }
+    });
+    if (!html || !html.includes('lolomoRow')) return null;
+
+    const blocks = html.split(/class="lolomoRow\b/);
+    const rows = [];
+    const unknownIds = new Set();
+
+    for (let i = 1; i < blocks.length; i++) {
+      const b = blocks[i];
+      const tm = b.match(/class="row-header-title"[^>]*>([\s\S]*?)<\/div>/);
+      const rawTitle = tm ? tm[1].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim() : '';
+      if (!rawTitle || /^continue watching/i.test(rawTitle)) continue;
+
+      const ids = [...new Set([...b.matchAll(/data-post="(\d+)"/g)].map((m) => m[1]))];
+      if (!ids.length) continue;
+
+      const items = [];
+      for (const sid of ids) {
+        const meta = await resolveMetaForLiveId(sid);
+        if (!meta) unknownIds.add(sid);
+        const art = tmdb.getCachedArtwork(sid);
+        items.push({
+          id: sid,
+          title: meta?.title || '',
+          year: meta?.year || '',
+          type: meta?.type || 'm',
+          ua: meta?.ua || '',
+          runtime: meta?.runtime || '',
+          hdsd: meta?.hdsd || 'HD',
+          desc: meta?.desc || '',
+          poster: proxyImgUrl(`https://imgcdn.kim/poster/341/${sid}.jpg`, sid),
+          backdrop: proxyImgUrl(`https://imgcdn.kim/poster/h/${sid}.jpg`, sid),
+          cleanBackdrop: art?.backdrop || '',
+          logo: art?.logo || ''
+        });
+      }
+      rows.push({
+        title: rawTitle.replace(/Netflix/gi, 'Kynovue').replace(/\.$/, ''),
+        items
+      });
+    }
+
+    if (rows.length < 4) return null;
+
+    // Gently backfill up to 25 brand-new live titles per refresh (cached 7 days in Redis)
+    const missingList = [...unknownIds].slice(0, 25);
+    const ts = Math.floor(Date.now() / 1000);
+    for (let i = 0; i < missingList.length; i += 5) {
+      const batch = missingList.slice(i, i + 5);
+      await Promise.all(
+        batch.map(async (sid) => {
+          try {
+            const { text } = await fetchUpstream(
+              `${UPSTREAM_URL}/post.php?id=${encodeURIComponent(sid)}&t=${ts}`,
+              { headers: { Referer: `${UPSTREAM_URL}/home`, 'X-Requested-With': 'XMLHttpRequest' } }
+            );
+            const p = JSON.parse(text);
+            if (p?.title && !/^(NetMirror )?Title #\d+$/.test(p.title)) {
+              const meta = {
+                title: p.title,
+                year: p.year || '',
+                type: p.type || 'm',
+                ua: p.ua || '',
+                runtime: p.runtime || '',
+                hdsd: p.hdsd || 'HD',
+                desc: p.desc || ''
+              };
+              knownTitles.set(sid, meta);
+              await redisCache.setJson(`kv:title:${sid}`, meta, 7 * 24 * 60 * 60);
+              for (const r of rows) {
+                for (const it of r.items) {
+                  if (it.id === sid) Object.assign(it, meta);
+                }
+              }
+            }
+          } catch { /* skip cleanly */ }
         })
-      }));
-    if (data.featured) {
-      const featArt = await tmdb.resolveArtwork(data.featured.id, data.featured);
-      data.featured = {
-        ...data.featured,
-        poster: proxyImgUrl(data.featured.poster, data.featured.id),
-        backdrop: proxyImgUrl(data.featured.backdrop, data.featured.id),
-        cleanBackdrop: featArt?.backdrop || '',
-        logo: featArt?.logo || ''
+      );
+    }
+
+    // Use live #1 Top 10 / New item with a real title as featured hero (fallback to catalog featured)
+    let featured = catalog.getHomeCatalog().featured;
+    const top10Row = rows.find((r) => /top 10/i.test(r.title));
+    const heroCandidate = top10Row?.items?.find((it) => it.title) || rows[0]?.items?.find((it) => it.title);
+    if (heroCandidate) {
+      const featArt = await tmdb.resolveArtwork(heroCandidate.id, heroCandidate);
+      featured = {
+        ...heroCandidate,
+        cleanBackdrop: featArt?.backdrop || heroCandidate.cleanBackdrop || '',
+        logo: featArt?.logo || heroCandidate.logo || ''
       };
     }
-    homePayloadCache = { val: data, exp: Date.now() + 10 * 60 * 1000 };
+
+    const livePayload = {
+      source: 'live',
+      updatedAt: Date.now(),
+      featured,
+      rows
+    };
+    await redisCache.setJson(LIVE_HOME_CACHE_KEY, livePayload, 30 * 60);
+    homePayloadCache = { val: livePayload, exp: Date.now() + 10 * 60 * 1000 };
+    console.log(`[home] Refreshed live catalog: ${rows.length} rows (${missingList.length} new titles resolved).`);
+    return livePayload;
+  } catch (err) {
+    console.warn('[home] Live refresh skipped:', err.message);
+    return null;
   }
-  res.json({ ...homePayloadCache.val, upstreamBlocked: upstreamState.cloudflareChallenge });
+}
+
+function scheduleLiveHomeRefresh() {
+  const run = async () => {
+    if (liveHomeRefreshing || upstreamGuard.maintenance) return;
+    liveHomeRefreshing = true;
+    try { await fetchLiveHomeCatalog(); } finally { liveHomeRefreshing = false; }
+  };
+  setTimeout(run, 6000).unref?.();
+  setInterval(run, 30 * 60 * 1000).unref?.();
+}
+
+// ─── Home catalog ─────────────────────────────────────────────────────────
+app.get('/api/home', async (_req, res) => {
+  // 1. Check in-memory cache first
+  if (homePayloadCache && Date.now() <= homePayloadCache.exp) {
+    return res.json({ ...homePayloadCache.val, upstreamBlocked: upstreamState.cloudflareChallenge });
+  }
+  // 2. Check shared Redis live catalog across both workers
+  const liveCached = await redisCache.getJson(LIVE_HOME_CACHE_KEY);
+  if (liveCached && Array.isArray(liveCached.rows) && liveCached.rows.length > 0) {
+    homePayloadCache = { val: liveCached, exp: Date.now() + 5 * 60 * 1000 };
+    return res.json({ ...liveCached, upstreamBlocked: upstreamState.cloudflareChallenge });
+  }
+  // 3. Try live fetch right away if Redis cold
+  const freshLive = await fetchLiveHomeCatalog();
+  if (freshLive) {
+    return res.json({ ...freshLive, upstreamBlocked: upstreamState.cloudflareChallenge });
+  }
+  // 4. Safe fallback to local catalog
+  const data = catalog.getHomeCatalog();
+  data.rows = (data.rows || [])
+    .filter((row) => !/^continue watching/i.test(row.title || ''))
+    .map((row) => ({
+      ...row,
+      title: String(row.title || '').replace(/Netflix/gi, 'Kynovue').replace(/\.$/, ''),
+      items: (row.items || []).map((item) => {
+        const art = tmdb.getCachedArtwork(item.id);
+        return {
+          ...item,
+          poster: proxyImgUrl(item.poster, item.id),
+          backdrop: proxyImgUrl(item.backdrop, item.id),
+          cleanBackdrop: art?.backdrop || '',
+          logo: art?.logo || ''
+        };
+      })
+    }));
+  if (data.featured) {
+    const featArt = await tmdb.resolveArtwork(data.featured.id, data.featured);
+    data.featured = {
+      ...data.featured,
+      poster: proxyImgUrl(data.featured.poster, data.featured.id),
+      backdrop: proxyImgUrl(data.featured.backdrop, data.featured.id),
+      cleanBackdrop: featArt?.backdrop || '',
+      logo: featArt?.logo || ''
+    };
+  }
+  homePayloadCache = { val: data, exp: Date.now() + 2 * 60 * 1000 };
+  res.json({ ...data, upstreamBlocked: upstreamState.cloudflareChallenge });
 });
 
 function normalizeSearchText(s) {
@@ -1751,4 +1934,8 @@ app.listen(PORT, () => {
   cfRefresh.startRefreshLoop();
   // Start rate-limit-safe upstream health guard (auto maintenance safe mode)
   startHealthGuard();
+  // Start live dynamic home catalog refresh on primary worker (shared via Redis)
+  if (!process.env.REDIS_URL || PORT === 3000) {
+    scheduleLiveHomeRefresh();
+  }
 });

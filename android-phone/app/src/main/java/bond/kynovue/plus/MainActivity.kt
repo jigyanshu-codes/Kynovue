@@ -996,6 +996,10 @@ private fun TitleDetailSheet(
 
     LaunchedEffect(preview.id) {
         loading = true
+        // Prefetch movie stream silently in background so tapping Play is near-instant!
+        if (preview.type != "t") {
+            launch { runCatching { KynovueApi.resolveStream(preview.id) } }
+        }
         runCatching { KynovueApi.getTitleDetail(preview.id) }
             .onSuccess { d ->
                 detail = d

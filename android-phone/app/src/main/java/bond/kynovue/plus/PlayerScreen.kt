@@ -107,7 +107,8 @@ fun PlayerScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showControls by remember { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf(TrackSheet.NONE) }
-    var isPlaying by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var isScrubbing by remember { mutableStateOf(false) }
@@ -194,7 +195,16 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         val errorListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                isBuffering = false
                 errorMsg = error.localizedMessage ?: error.errorCodeName
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+            }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
             }
         }
         player.addListener(errorListener)
@@ -399,6 +409,15 @@ fun PlayerScreen(
                 }
         )
 
+        // Show spinner during buffering even when controls are auto-hidden
+        if (isBuffering && !showControls && stream != null && errorMsg == null) {
+            CircularProgressIndicator(
+                color = Color(0xFFE50914),
+                strokeWidth = 3.5.dp,
+                modifier = Modifier.align(Alignment.Center).size(44.dp)
+            )
+        }
+
         // Loading indicator
         if (stream == null && errorMsg == null) {
             Column(
@@ -531,16 +550,29 @@ fun PlayerScreen(
                         Icon(Icons.Default.Replay10, contentDescription = "Back 10s", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
 
-                    IconButton(
-                        onClick = { if (player.isPlaying) player.pause() else player.play() },
-                        modifier = Modifier.size(68.dp)
-                    ) {
-                        Icon(
-                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(52.dp)
-                        )
+                    if (isBuffering) {
+                        Box(
+                            modifier = Modifier.size(68.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFFE50914),
+                                strokeWidth = 3.5.dp,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(52.dp)
+                            )
+                        }
                     }
 
                     IconButton(

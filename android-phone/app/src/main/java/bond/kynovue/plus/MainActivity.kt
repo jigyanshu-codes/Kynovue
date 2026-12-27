@@ -2,6 +2,7 @@ package bond.kynovue.plus
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,7 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,7 +79,18 @@ private val GENRES = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Share KynovueApi's CookieJar OkHttpClient with Coil + enable SVG decoder
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .okHttpClient(KynovueApi.client)
+                .components { add(SvgDecoder.Factory()) }
+                .crossfade(true)
+                .build()
+        )
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#09090B"))
+        )
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -195,13 +210,18 @@ private fun KynovuePlusApp() {
                     onSelectTitle = { activeTitle = it },
                     onToggleMyList = { myList = store.toggleMyList(it) },
                     onPlay = { t ->
-                        playRequest = PlayRequest(
-                            parentId = t.id,
-                            playId = t.id,
-                            title = t.title,
-                            backdrop = t.backdrop,
-                            type = t.type
-                        )
+                        if (t.type == "t") {
+                            // Series: open detail sheet so user gets Episode 1 / season picker cleanly
+                            activeTitle = t
+                        } else {
+                            playRequest = PlayRequest(
+                                parentId = t.id,
+                                playId = t.id,
+                                title = t.title,
+                                backdrop = t.backdrop,
+                                type = t.type
+                            )
+                        }
                     },
                     onResumeHistory = { h ->
                         playRequest = PlayRequest(
@@ -904,7 +924,7 @@ private fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("App Version", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("Kynovue+ 1.0.0", color = TextMuted, fontSize = 13.sp)
+                Text("Kynovue+ ${BuildConfig.VERSION_NAME}", color = TextMuted, fontSize = 13.sp)
             }
         }
     }

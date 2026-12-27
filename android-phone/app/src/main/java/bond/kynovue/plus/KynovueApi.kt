@@ -76,23 +76,43 @@ object KynovueApi {
     @Volatile private var csrfToken: String = ""
     @Volatile private var sessionReady: Boolean = false
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val orig = chain.request()
+            val isKv = orig.url.host.endsWith("kynovue.bond")
+            val req = if (isKv) {
+                val b = orig.newBuilder()
+                    .header("User-Agent", USER_AGENT)
+                    .header("Referer", "$BASE_URL/")
+                b.build()
+            } else {
+                orig.newBuilder()
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+            }
+            chain.proceed(req)
+        }
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                val list = cookieStore.getOrPut(url.host) { mutableListOf() }
-                for (c in cookies) {
-                    list.removeAll { it.name == c.name }
-                    list.add(c)
-                    if (c.name == "kv_csrf") {
-                        csrfToken = runCatching { URLDecoder.decode(c.value, "UTF-8") }.getOrDefault(c.value)
+                synchronized(cookieStore) {
+                    val list = cookieStore.getOrPut(url.host) { mutableListOf() }
+                    for (c in cookies) {
+                        list.removeAll { it.name == c.name }
+                        list.add(c)
+                        if (c.name == "kv_csrf") {
+                            csrfToken = runCatching { URLDecoder.decode(c.value, "UTF-8") }.getOrDefault(c.value)
+                        }
                     }
                 }
             }
 
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                return cookieStore[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+                synchronized(cookieStore) {
+                    return cookieStore[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+                }
             }
         })
         .build()
@@ -108,12 +128,14 @@ object KynovueApi {
     }
 
     fun getCookieHeader(): String {
-        return cookieStore["kynovue.bond"]?.joinToString("; ") { "${it.name}=${it.value}" } ?: ""
+        synchronized(cookieStore) {
+            return cookieStore["kynovue.bond"]?.joinToString("; ") { "${it.name}=${it.value}" } ?: ""
+        }
     }
 
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
 
-    private suspend fun ensureSession(force: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun ensureSession(force: Boolean = false) = withContext(Dispatchers.IO) {
         if (!force && sessionReady && csrfToken.isNotBlank()) return@withContext
         val req = Request.Builder()
             .url("$BASE_URL/")

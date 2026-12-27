@@ -214,16 +214,16 @@ function setTtlCache(map, key, val, ttlMs = 10 * 60 * 1000, maxEntries = 400) {
 function getReqBinding(req) {
   const cookies = parseCookies(req.headers.cookie);
   const sid = String(cookies.kv_session || '').slice(0, 20);
-  const ip = String(req.ip || req.socket?.remoteAddress || '');
+  const ip = String(req.get('cf-connecting-ip') || req.get('x-real-ip') || req.ip || req.socket?.remoteAddress || '');
   return { sid, ip };
 }
 
 function signMediaQuery(kind, target, req, ttlSec = 4 * 3600) {
-  const { sid, ip } = getReqBinding(req);
+  const { sid } = getReqBinding(req);
   const exp = Math.floor(Date.now() / 1000) + ttlSec;
   const sig = crypto
     .createHmac('sha256', SESSION_SECRET)
-    .update(`${kind}|${target}|${sid}|${ip}|${exp}`)
+    .update(`${kind}|${target}|${sid}|${exp}`)
     .digest('hex')
     .slice(0, 24);
   return { exp, sig };
@@ -233,10 +233,10 @@ function verifyMediaQuery(kind, target, req) {
   const exp = Number(req.query.exp || 0);
   const sig = String(req.query.sig || '');
   if (!exp || !sig || Math.floor(Date.now() / 1000) > exp) return false;
-  const { sid, ip } = getReqBinding(req);
+  const { sid } = getReqBinding(req);
   const expected = crypto
     .createHmac('sha256', SESSION_SECRET)
-    .update(`${kind}|${target}|${sid}|${ip}|${exp}`)
+    .update(`${kind}|${target}|${sid}|${exp}`)
     .digest('hex')
     .slice(0, 24);
   if (sig.length !== expected.length) return false;

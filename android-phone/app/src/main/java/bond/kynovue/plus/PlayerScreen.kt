@@ -53,11 +53,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -126,8 +128,17 @@ fun PlayerScreen(
             .build()
     }
 
+    var retrySeq by remember { mutableIntStateOf(0) }
+
     // Lock landscape + immersive fullscreen while watching
     DisposableEffect(Unit) {
+        val errorListener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errorMsg = error.localizedMessage ?: error.errorCodeName
+            }
+        }
+        player.addListener(errorListener)
+
         val window = activity?.window
         val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -136,6 +147,7 @@ fun PlayerScreen(
         controller?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
+            player.removeListener(errorListener)
             val pos = player.currentPosition.coerceAtLeast(0L)
             val dur = player.duration.coerceAtLeast(0L)
             if (pos >= 3000L) {
@@ -171,20 +183,14 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(request.playId) {
+    LaunchedEffect(request.playId, retrySeq) {
         errorMsg = null
         stream = null
         try {
             val s = KynovueApi.resolveStream(request.playId)
             stream = s
-            val dsFactory = DefaultHttpDataSource.Factory()
+            val dsFactory = OkHttpDataSource.Factory(KynovueApi.client)
                 .setUserAgent(s.userAgent)
-                .setDefaultRequestProperties(
-                    mapOf(
-                        "Cookie" to s.cookieHeader,
-                        "Referer" to "${KynovueApi.BASE_URL}/"
-                    )
-                )
             val subConfigs = s.subtitles.take(10).map { sub ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                     .setMimeType(MimeTypes.TEXT_VTT)
@@ -350,11 +356,19 @@ fun PlayerScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(msg, color = Color(0xFFA1A1AA), fontSize = 13.sp)
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = onBack,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914))
-                ) {
-                    Text("Go Back", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = { retrySeq++ },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                    ) {
+                        Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onBack,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914))
+                    ) {
+                        Text("Go Back", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

@@ -650,15 +650,17 @@ async function openTitleModal(id, sourceEl = null) {
         const relPoster = rawRelPoster.startsWith('https://imgcdn.kim/')
           ? `/api/img?url=${encodeURIComponent(rawRelPoster)}&id=${encodeURIComponent(rel.id)}`
           : rawRelPoster;
-        const relTitle = rel.title || [rel.y, rel.ua].filter(Boolean).join(' • ') || `Title #${rel.id}`;
+        const relTitle = (rel.title && !/^(NetMirror )?Title #\d+$/.test(rel.title)) ? rel.title : '';
+        const relMeta = [rel.y, rel.ua].filter(Boolean).join(' • ');
         const relDesc = rel.desc || rel.d || '';
         card.innerHTML = `
           <div class="more-like-media">
-            <img src="${relPoster}" alt="${relTitle}" onerror="this.onerror=null;this.src='/api/poster/${rel.id}.svg'">
+            <img src="${relPoster}" alt="${relTitle || relMeta}" onerror="this.onerror=null;this.src='/api/poster/${rel.id}.svg'">
             ${rel.t ? `<span class="more-like-runtime">${rel.t}</span>` : ''}
           </div>
           <div class="more-like-body">
-            <h4>${relTitle}</h4>
+            ${relTitle ? `<h4 class="more-like-title">${relTitle}</h4>` : ''}
+            ${relMeta ? `<div class="more-like-meta">${relMeta}</div>` : ''}
             <p>${relDesc}</p>
           </div>
         `;

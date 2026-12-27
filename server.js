@@ -770,6 +770,24 @@ async function normalizeSeriesSeasonOne(parsed, id) {
   return parsed;
 }
 
+function enrichSuggestTitles(obj) {
+  if (!obj || !Array.isArray(obj.suggest)) return obj;
+  for (const rel of obj.suggest) {
+    if (!rel || !rel.id || rel.title) continue;
+    const rid = String(rel.id);
+    const known = knownTitles.get(rid);
+    if (known?.title) {
+      rel.title = known.title;
+      continue;
+    }
+    const local = catalog.getTitleDetails(rid);
+    if (local?.title && !/^(NetMirror )?Title #\d+$/.test(local.title)) {
+      rel.title = local.title;
+    }
+  }
+  return obj;
+}
+
 // ─── Title details ────────────────────────────────────────────────────────
 app.get('/api/title', async (req, res) => {
   const id = String(req.query.id || '');
@@ -805,6 +823,7 @@ app.get('/api/title', async (req, res) => {
           knownTitles.set(id, { title: parsed.title, year: parsed.year || '', type: parsed.type || 'm' });
         }
         await normalizeSeriesSeasonOne(parsed, id);
+        enrichSuggestTitles(parsed);
         parsed.poster = proxyImgUrl(parsed.poster || `https://imgcdn.kim/poster/341/${id}.jpg`, id);
         parsed.backdrop = proxyImgUrl(parsed.backdrop || `https://imgcdn.kim/poster/h/${id}.jpg`, id);
         const art = await tmdb.resolveArtwork(id, parsed);
@@ -835,6 +854,7 @@ app.get('/api/title', async (req, res) => {
     if (known?.title && (!data.title || data.title.startsWith('Title #'))) {
       data.title = known.title;
     }
+    enrichSuggestTitles(data);
     data.poster = proxyImgUrl(data.poster || `https://imgcdn.kim/poster/341/${id}.jpg`, id);
     data.backdrop = proxyImgUrl(data.backdrop || `https://imgcdn.kim/poster/h/${id}.jpg`, id);
   }

@@ -906,18 +906,18 @@ function rankAndFilterSearch(items, q) {
 
 // ─── Genre browser (Movies / Shows) ───────────────────────────────────────
 const GENRE_KEYWORDS = {
-  action: ['action', 'adventure', 'fight', 'war', 'superhero'],
-  comedy: ['comedy', 'comedies', 'funny', 'sitcom', 'stand-up'],
-  crime: ['crime', 'detective', 'mafia', 'heist', 'gangster'],
-  drama: ['drama', 'dramas', 'emotional', 'family'],
-  fantasy: ['fantasy', 'magic', 'myth', 'supernatural'],
-  horror: ['horror', 'ghost', 'haunt', 'scary', 'zombie', 'demon'],
-  mystery: ['mystery', 'mysteries', 'whodunit', 'investigation'],
-  romance: ['romance', 'romantic', 'love'],
-  'sci-fi': ['sci-fi', 'scifi', 'science fiction', 'space', 'alien', 'cyber'],
-  thriller: ['thriller', 'thrillers', 'suspense', 'spy'],
-  animation: ['animation', 'animated', 'anime', 'kids'],
-  documentary: ['documentary', 'docuseries', 'true story']
+  action: ['action'],
+  comedy: ['comedy', 'comedies', 'sitcom', 'stand-up'],
+  crime: ['crime'],
+  drama: ['drama', 'dramas'],
+  fantasy: ['fantasy'],
+  horror: ['horror'],
+  mystery: ['mystery', 'mysteries'],
+  romance: ['romance', 'romantic'],
+  'sci-fi': ['sci-fi', 'scifi', 'science fiction'],
+  thriller: ['thriller', 'thrillers'],
+  animation: ['animation', 'animated', 'anime'],
+  documentary: ['documentary', 'docuseries']
 };
 
 app.get('/api/genre', async (req, res) => {
@@ -926,26 +926,32 @@ app.get('/api/genre', async (req, res) => {
   if (!genreRaw) return res.json({ genre: '', type, items: [] });
 
   const gKey = genreRaw.toLowerCase();
-  const cacheKey = `kv:genre:${type}:${gKey}`;
+  const cacheKey = `kv:genre:v2:${type}:${gKey}`;
   const cached = await redisCache.getJson(cacheKey);
   if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
     return res.json(cached);
   }
 
   const terms = GENRE_KEYWORDS[gKey] || [gKey];
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenTitles = new Set();
   const items = [];
 
   const addItem = (raw) => {
     if (!raw || !raw.id) return;
     const sid = String(raw.id);
-    if (seen.has(sid)) return;
+    if (seenIds.has(sid)) return;
     const itemType = raw.type || raw.tp || '';
     if (itemType && itemType !== type) return;
-    seen.add(sid);
+    const tName = String(raw.title || raw.t || '').trim();
+    if (!tName) return;
+    const tKey = tName.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (tKey && seenTitles.has(tKey)) return;
+    seenIds.add(sid);
+    if (tKey) seenTitles.add(tKey);
     items.push({
       id: sid,
-      title: raw.title || raw.t || '',
+      title: tName,
       year: raw.year || raw.y || '',
       type: itemType || type,
       ua: raw.ua || '',
@@ -955,7 +961,7 @@ app.get('/api/genre', async (req, res) => {
     });
   };
 
-  // 1. Live home catalog rows matching genre keywords
+  // 1. Live home catalog rows whose heading explicitly matches the genre
   const live = await redisCache.getJson(LIVE_HOME_CACHE_KEY);
   if (live && Array.isArray(live.rows)) {
     for (const row of live.rows) {
@@ -966,33 +972,31 @@ app.get('/api/genre', async (req, res) => {
     }
   }
 
-  // 2. Local catalog titles whose genre/description/row matches
+  // 2. Local catalog titles whose actual GENRE metadata field matches (never title substrings)
   for (const row of (catalog.HOME_ROWS || [])) {
     const rTitle = String(row.title || '').toLowerCase();
     const rowMatch = terms.some((t) => rTitle.includes(t));
     for (const it of (row.items || [])) {
       const det = catalog.getTitleDetails(it.id);
-      const hay = `${det?.genre || ''} ${det?.thismovieis || ''} ${it.title || ''}`.toLowerCase();
-      if (rowMatch || terms.some((t) => hay.includes(t))) {
+      const genreField = String(det?.genre || '').toLowerCase();
+      if (rowMatch || terms.some((t) => genreField.includes(t))) {
         addItem({ ...it, title: det?.title || it.title, year: det?.year || it.year, type: det?.type || it.type });
       }
     }
   }
 
-  // 3. Backfill via TMDB if fewer than 18 items
-  if (items.length < 18) {
-    try {
-      const tmdbHits = await tmdb.searchMulti(`${genreRaw} ${type === 't' ? 'series' : 'movie'}`);
-      for (const ti of (tmdbHits || [])) {
-        knownTitles.set(ti.id, { title: ti.t, year: ti.y || '', type: ti.tp || type, tmdbId: ti.tmdbId });
-        addItem(ti);
-      }
-    } catch { /* keep items */ }
-  }
+  // 3. Always enrich with REAL popular TMDB Discover results for this genre ID
+  try {
+    const tmdbHits = await tmdb.discoverByGenre(genreRaw, type);
+    for (const ti of (tmdbHits || [])) {
+      knownTitles.set(ti.id, { title: ti.t, year: ti.y || '', type: ti.tp || type, tmdbId: ti.tmdbId });
+      addItem(ti);
+    }
+  } catch { /* keep items */ }
 
   const payload = { genre: genreRaw, type, items: items.slice(0, 36) };
   if (payload.items.length > 0) {
-    await redisCache.setJson(cacheKey, payload, 15 * 60);
+    await redisCache.setJson(cacheKey, payload, 30 * 60);
   }
   res.json(payload);
 });

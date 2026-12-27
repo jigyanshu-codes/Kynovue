@@ -285,7 +285,7 @@ object KynovueApi {
 
     /**
      * Deduplicates titles returned by /api/search & /api/genre (upstream ID vs TMDB backfill ID).
-     * Prefers entries that have year/rating metadata.
+     * ALWAYS prefers native numeric Cinema Mode IDs (not "tmdb:...") so search results play in Cinema Mode!
      */
     private fun dedupeTitles(items: List<KvTitle>): List<KvTitle> {
         val byKey = LinkedHashMap<String, KvTitle>()
@@ -296,10 +296,12 @@ object KynovueApi {
             if (existing == null) {
                 byKey[normTitle] = item
             } else {
-                val existingScore = (if (existing.year.isNotBlank()) 2 else 0) +
+                val existingScore = (if (!existing.id.startsWith("tmdb:")) 100 else 0) +
+                    (if (existing.year.isNotBlank()) 2 else 0) +
                     (if (existing.rating.isNotBlank()) 1 else 0) +
                     (if (!existing.backdrop.contains("/api/poster/")) 1 else 0)
-                val newScore = (if (item.year.isNotBlank()) 2 else 0) +
+                val newScore = (if (!item.id.startsWith("tmdb:")) 100 else 0) +
+                    (if (item.year.isNotBlank()) 2 else 0) +
                     (if (item.rating.isNotBlank()) 1 else 0) +
                     (if (!item.backdrop.contains("/api/poster/")) 1 else 0)
                 if (newScore > existingScore) {

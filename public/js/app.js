@@ -545,13 +545,14 @@ async function openTitleModal(id, sourceEl = null) {
   els.episodesSection?.classList.add('hide');
   els.relatedSection?.classList.add('hide');
 
-  // Instant-open modal with preview hint + sleek skeleton shimmer (0ms click response)
-  const hintImg = sourceEl?.querySelector?.('img');
-  const hintTitle = sourceEl?.querySelector?.('.title-card-name, .search-tv-card-title, h4')?.textContent?.trim() || '';
-  els.modalBackdrop.src = hintImg?.currentSrc || hintImg?.src || `/api/backdrop/${encodeURIComponent(id)}.svg`;
+  // Instant-open modal with pure skeleton hero & bars (zero image jump/swap!)
+  els.modalBackdrop.onload = null;
+  els.modalBackdrop.onerror = null;
+  els.modalBackdrop.classList.add('is-loading');
+  els.modalBackdrop.removeAttribute('src');
   els.modalLogo.classList.add('hide');
-  els.modalTitle.textContent = hintTitle;
-  els.modalTitle.classList.toggle('hide', !hintTitle);
+  els.modalTitle.textContent = '';
+  els.modalTitle.classList.add('hide');
   els.modalNType.textContent = 'LOADING';
   els.modalMetaRow.innerHTML = '<div class="sk-bar sk-w-45"></div>';
   els.modalDesc.classList.remove('hide');
@@ -570,11 +571,19 @@ async function openTitleModal(id, sourceEl = null) {
     if (reqId !== state.modalReqSeq) return; // stale response guard
     state.activeTitle = { id: String(id), data };
 
+    const targetBackdrop = data.cleanBackdrop || data.backdrop || data.poster || `/api/backdrop/${id}.svg`;
+    els.modalBackdrop.onload = () => {
+      if (reqId !== state.modalReqSeq) return;
+      els.modalBackdrop.classList.remove('is-loading');
+    };
     els.modalBackdrop.onerror = () => {
       els.modalBackdrop.onerror = null;
       els.modalBackdrop.src = data.backdrop || `/api/backdrop/${encodeURIComponent(id)}.svg`;
     };
-    els.modalBackdrop.src = data.cleanBackdrop || data.backdrop || data.poster || `/api/backdrop/${id}.svg`;
+    els.modalBackdrop.src = targetBackdrop;
+    if (els.modalBackdrop.complete && els.modalBackdrop.naturalWidth > 0) {
+      els.modalBackdrop.classList.remove('is-loading');
+    }
     els.modalNType.textContent = data.type === 't' ? 'SERIES' : 'FILM';
 
     const cleanTitle = data.title && !/^(NetMirror )?Title #\d+$/.test(data.title) ? data.title : '';

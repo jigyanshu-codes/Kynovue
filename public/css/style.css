@@ -1058,6 +1058,15 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 /* ── Instant Modal Skeleton & Inline Error State ───────────────────────── */
+#modalBackdrop {
+  opacity: 1;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#modalBackdrop.is-loading {
+  opacity: 0;
+}
+
 .sk-bar,
 .sk-chip {
   position: relative;

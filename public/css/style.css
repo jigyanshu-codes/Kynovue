@@ -1057,6 +1057,75 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   display: none !important;
 }
 
+/* ── Instant Modal Skeleton & Inline Error State ───────────────────────── */
+.sk-bar,
+.sk-chip {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sk-bar {
+  height: 14px;
+  margin-bottom: 10px;
+}
+
+.sk-chip {
+  display: inline-block;
+  width: 68px;
+  height: 28px;
+  border-radius: 8px;
+  margin-right: 8px;
+}
+
+.sk-w-95 { width: 95%; }
+.sk-w-88 { width: 88%; }
+.sk-w-80 { width: 80%; }
+.sk-w-75 { width: 75%; }
+.sk-w-65 { width: 65%; }
+.sk-w-60 { width: 60%; }
+.sk-w-45 { width: 45%; }
+
+.sk-bar::after,
+.sk-chip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  animation: kvShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes kvShimmer {
+  100% { transform: translateX(100%); }
+}
+
+.modal-inline-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.modal-retry-btn {
+  padding: 8px 18px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 720px) {
+  .title-card { flex: 0 0 220px; }
+  .pinning-header { gap: 14px; padding: 0 16px; }
+  .billboard { height: 62vh; min-height: 380px; padding: 0 20px 32px; }
+  .billboard-right-rail { display: none; }
+}
+
 .card-progress-track {
   position: absolute;
   left: 0;

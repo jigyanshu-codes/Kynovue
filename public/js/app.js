@@ -539,10 +539,35 @@ function setModalOriginVars(sourceEl) {
 }
 
 async function openTitleModal(id, sourceEl = null) {
+  const reqId = (state.modalReqSeq = (state.modalReqSeq || 0) + 1);
   setModalOriginVars(sourceEl);
   els.modalStreamNotice?.classList.add('hide');
+  els.episodesSection?.classList.add('hide');
+  els.relatedSection?.classList.add('hide');
+
+  // Instant-open modal with preview hint + sleek skeleton shimmer (0ms click response)
+  const hintImg = sourceEl?.querySelector?.('img');
+  const hintTitle = sourceEl?.querySelector?.('.title-card-name, .search-tv-card-title, h4')?.textContent?.trim() || '';
+  els.modalBackdrop.src = hintImg?.currentSrc || hintImg?.src || `/api/backdrop/${encodeURIComponent(id)}.svg`;
+  els.modalLogo.classList.add('hide');
+  els.modalTitle.textContent = hintTitle;
+  els.modalTitle.classList.toggle('hide', !hintTitle);
+  els.modalNType.textContent = 'LOADING';
+  els.modalMetaRow.innerHTML = '<div class="sk-bar sk-w-45"></div>';
+  els.modalDesc.classList.remove('hide');
+  els.modalDesc.innerHTML = '<div class="sk-bar sk-w-95"></div><div class="sk-bar sk-w-88"></div><div class="sk-bar sk-w-60"></div>';
+  els.modalLangList.innerHTML = '<div class="sk-chip"></div><div class="sk-chip"></div><div class="sk-chip"></div>';
+  els.modalSideMeta.innerHTML = '<div class="sk-bar sk-w-80"></div><div class="sk-bar sk-w-65"></div><div class="sk-bar sk-w-75"></div>';
+
+  els.detailModal.classList.remove('hide');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => {
+    els.detailModal.classList.add('is-open');
+  });
+
   try {
     const data = await api.getTitle(id);
+    if (reqId !== state.modalReqSeq) return; // stale response guard
     state.activeTitle = { id: String(id), data };
 
     els.modalBackdrop.onerror = () => {
@@ -635,13 +660,27 @@ async function openTitleModal(id, sourceEl = null) {
       els.relatedSection.classList.add('hide');
     }
 
-    els.detailModal.classList.remove('hide');
-    document.body.style.overflow = 'hidden';
-    requestAnimationFrame(() => {
-      els.detailModal.classList.add('is-open');
-    });
+    if (els.detailModal.classList.contains('hide')) {
+      els.detailModal.classList.remove('hide');
+      document.body.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        els.detailModal.classList.add('is-open');
+      });
+    }
   } catch (err) {
-    alert(`Failed to load title details: ${err.message}`);
+    if (reqId !== state.modalReqSeq) return;
+    els.modalNType.textContent = 'OFFLINE';
+    els.modalMetaRow.innerHTML = '';
+    els.modalLangList.innerHTML = '';
+    els.modalSideMeta.innerHTML = '';
+    els.modalDesc.classList.remove('hide');
+    els.modalDesc.innerHTML = `
+      <div class="modal-inline-error" role="alert">
+        <p>Could not load details right now (${err?.message || 'connection interrupted'}).</p>
+        <button type="button" class="btn btn-secondary modal-retry-btn" id="modalRetryBtn">Try Again</button>
+      </div>
+    `;
+    document.getElementById('modalRetryBtn')?.addEventListener('click', () => openTitleModal(id, sourceEl));
   }
 }
 

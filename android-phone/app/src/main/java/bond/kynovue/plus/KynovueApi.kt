@@ -87,12 +87,32 @@ object KynovueApi {
         .writeTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val orig = chain.request()
+            // Fast path: unwrap /api/hls-seg?url=<cdn> straight to the CDN (35x faster: 607 KB/s vs 17 KB/s).
+            // Automatically falls back to the proxied /api/hls-seg URL if direct CDN fails.
+            if (orig.url.host.endsWith("kynovue.bond") && orig.url.encodedPath == "/api/hls-seg") {
+                val directTarget = orig.url.queryParameter("url")
+                if (!directTarget.isNullOrBlank() && directTarget.startsWith("https://")) {
+                    val directReq = orig.newBuilder()
+                        .url(directTarget)
+                        .header("User-Agent", USER_AGENT)
+                        .header("Referer", "https://net90.cc/")
+                        .header("Origin", "https://net90.cc")
+                        .removeHeader("Cookie")
+                        .build()
+                    val directRes = runCatching { chain.proceed(directReq) }.getOrNull()
+                    if (directRes != null && directRes.isSuccessful) {
+                        return@addInterceptor directRes
+                    }
+                    directRes?.close()
+                }
+            }
+
             val isKv = orig.url.host.endsWith("kynovue.bond")
             val req = if (isKv) {
-                val b = orig.newBuilder()
+                orig.newBuilder()
                     .header("User-Agent", USER_AGENT)
                     .header("Referer", "$BASE_URL/")
-                b.build()
+                    .build()
             } else {
                 orig.newBuilder()
                     .header("User-Agent", USER_AGENT)

@@ -1015,9 +1015,48 @@ function renderSearchGrid(items, query) {
   });
 }
 
+function normalizeSearchText(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function rankClientSearch(items, q) {
+  const qNorm = normalizeSearchText(q);
+  if (!qNorm) return items;
+  const qTokens = qNorm.split(' ').filter(Boolean);
+  const esc = qNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wbRe = new RegExp(`(?:^|\\s)${esc}(?:\\s|$)`);
+
+  const scoreOf = (title) => {
+    const tNorm = normalizeSearchText(title);
+    if (!tNorm) return 0;
+    if (tNorm === qNorm) return 1000;
+    if (tNorm.startsWith(`${qNorm} `)) return 860;
+    if (wbRe.test(tNorm)) return 680;
+    if (tNorm.startsWith(qNorm)) return qNorm.length <= 2 ? 220 : 620;
+    const tTokens = tNorm.split(' ');
+    if (qTokens.every((qt) => tTokens.includes(qt))) return 520;
+    if (qNorm.length > 2 && qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)))) return 360;
+    if (tNorm.includes(qNorm)) return qNorm.length <= 3 ? 10 : 120;
+    return 0;
+  };
+
+  const seen = new Set();
+  const scored = [];
+  for (const it of items) {
+    const sid = String(it?.id || '');
+    if (!sid || seen.has(sid)) continue;
+    seen.add(sid);
+    scored.push({ it, score: scoreOf(it.t || it.title || '') });
+  }
+  const hasStrong = scored.some((x) => x.score >= 500);
+  const kept = scored.filter((x) => (hasStrong && qNorm.length <= 3 ? x.score >= 220 : hasStrong ? x.score >= 120 : x.score > 0));
+  kept.sort((a, b) => b.score - a.score);
+  return kept.map((x) => x.it);
+}
+
 function handleOverlayQueryChange(immediate = false) {
   const q = els.searchOverlayInput.value.trim();
-  const instantItems = localCatalogSearch(q);
+  const instantItems = q ? rankClientSearch(localCatalogSearch(q), q) : localCatalogSearch('');
   renderSearchSuggestions(instantItems, q);
   renderSearchGrid(instantItems, q);
 
@@ -1029,10 +1068,8 @@ function handleOverlayQueryChange(immediate = false) {
       const data = await api.search(q);
       if (els.searchOverlayInput.value.trim() !== q) return;
       const remote = data.searchResult || [];
-      const merged = [...instantItems];
-      for (const r of remote) {
-        if (!merged.some((m) => String(m.id) === String(r.id))) merged.push(r);
-      }
+      // Put ranked server results FIRST, then any unique local matches
+      const merged = rankClientSearch([...remote, ...instantItems], q);
       renderSearchSuggestions(merged, q);
       renderSearchGrid(merged, q);
     } catch {

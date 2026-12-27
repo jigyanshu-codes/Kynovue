@@ -648,11 +648,91 @@ app.get('/api/home', async (_req, res) => {
   res.json({ ...homePayloadCache.val, upstreamBlocked: upstreamState.cloudflareChallenge });
 });
 
+function normalizeSearchText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function scoreSearchResult(title, qNorm, qTokens) {
+  const tNorm = normalizeSearchText(title);
+  if (!tNorm || !qNorm) return 0;
+  if (tNorm === qNorm) return 1000;
+  const wordBoundaryRe = new RegExp(`(?:^|\\s)${escapeRegExp(qNorm)}(?:\\s|$)`);
+  if (tNorm.startsWith(`${qNorm} `)) return 860;
+  if (wordBoundaryRe.test(tNorm)) return 680;
+  if (tNorm.startsWith(qNorm)) {
+    // Penalize short prefix collisions like "it" -> "itihaas" below whole-word matches
+    return qNorm.length <= 2 ? 220 : 620;
+  }
+  const tTokens = tNorm.split(' ');
+  const allWhole = qTokens.every((qt) => tTokens.includes(qt));
+  if (allWhole) return 520;
+  const allPrefix = qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)));
+  if (allPrefix && qNorm.length > 2) return 360;
+  // Mid-word substring (e.g. "it" in "titipo" or "little") — very low priority
+  if (tNorm.includes(qNorm)) return qNorm.length <= 3 ? 10 : 120;
+  return 0;
+}
+
+function rankAndFilterSearch(items, q) {
+  const qNorm = normalizeSearchText(q);
+  const qTokens = qNorm.split(' ').filter(Boolean);
+  if (!qNorm) return [];
+
+  const seenIds = new Set();
+  const seenTitleYear = new Set();
+  const scored = [];
+
+  for (const item of items) {
+    if (!item || !item.id) continue;
+    const sid = String(item.id);
+    if (seenIds.has(sid)) continue;
+    seenIds.add(sid);
+
+    const title = item.t || item.title || '';
+    const yr = String(item.y || item.year || '').slice(0, 4);
+    const tyKey = `${normalizeSearchText(title)}:${yr}`;
+    if (normalizeSearchText(title) && seenTitleYear.has(tyKey)) continue;
+    seenTitleYear.add(tyKey);
+
+    const score = scoreSearchResult(title, qNorm, qTokens);
+    const isUpstream = !sid.startsWith('tmdb-');
+    scored.push({
+      item,
+      score,
+      bonus: isUpstream ? 15 : 0
+    });
+  }
+
+  const hasStrong = scored.some((x) => x.score >= 500);
+  const filtered = scored.filter((x) => {
+    if (hasStrong && qNorm.length <= 3) return x.score >= 220;
+    if (hasStrong) return x.score >= 120;
+    return x.score > 0;
+  });
+
+  filtered.sort((a, b) => (b.score + b.bonus) - (a.score + a.bonus));
+  return filtered.map((x) => x.item);
+}
+
 // ─── Search ───────────────────────────────────────────────────────────────
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.json({ head: 'Search', searchResult: [] });
 
+  const qKey = `kv:search:${normalizeSearchText(q)}`;
+  const cached = await redisCache.getJson(qKey);
+  if (cached && Array.isArray(cached.searchResult) && cached.searchResult.length > 0) {
+    return res.json(cached);
+  }
+
+  const pool = [];
   if (UPSTREAM_MODE !== 'demo' && !upstreamState.cloudflareChallenge) {
     try {
       const ts = Math.floor(Date.now() / 1000);
@@ -662,46 +742,43 @@ app.get('/api/search', async (req, res) => {
       );
       const parsed = JSON.parse(text);
       if (parsed && Array.isArray(parsed.searchResult)) {
-        parsed.searchResult = parsed.searchResult.map((item) => {
+        for (const item of parsed.searchResult) {
           const sid = String(item.id);
           if (item.t) {
             knownTitles.set(sid, { title: item.t, year: item.y || item.year || '', type: item.tp || 'm' });
           }
           const rawPoster = item.poster || `https://imgcdn.kim/poster/341/${sid}.jpg`;
-          return {
-            ...item,
-            poster: proxyImgUrl(rawPoster, sid)
-          };
-        });
-        return res.json(parsed);
+          pool.push({ ...item, poster: proxyImgUrl(rawPoster, sid) });
+        }
       }
     } catch { /* fall through */ }
   }
 
   const realMatches = catalog.searchTitles(q);
-  const items = realMatches.slice(0, 24).map((item) => ({
-    ...item,
-    poster: proxyImgUrl(item.poster, item.id)
-  }));
+  for (const item of realMatches) {
+    pool.push({ ...item, poster: proxyImgUrl(item.poster, item.id) });
+  }
 
-  try {
-    const tmdbItems = await tmdb.searchMulti(q);
-    const seenKeys = new Set(
-      items.map((it) => `${String(it.t || it.title || '').toLowerCase().trim()}:${String(it.y || '').slice(0, 4)}`)
-    );
-    for (const ti of tmdbItems) {
-      const k = `${String(ti.t || '').toLowerCase().trim()}:${String(ti.y || '').slice(0, 4)}`;
-      if (seenKeys.has(k)) continue;
-      seenKeys.add(k);
-      knownTitles.set(ti.id, { title: ti.t, year: ti.y || '', type: ti.tp || 'm', tmdbId: ti.tmdbId });
-      items.push(ti);
-    }
-  } catch { /* keep catalog results */ }
+  // Always check TMDB for short queries or when upstream has few exact matches
+  const qNorm = normalizeSearchText(q);
+  const preRanked = rankAndFilterSearch(pool, q);
+  const hasExact = preRanked.some((it) => normalizeSearchText(it.t || it.title) === qNorm);
+  if (!hasExact || preRanked.length < 6) {
+    try {
+      const tmdbItems = await tmdb.searchMulti(q);
+      for (const ti of tmdbItems) {
+        knownTitles.set(ti.id, { title: ti.t, year: ti.y || '', type: ti.tp || 'm', tmdbId: ti.tmdbId });
+        pool.push(ti);
+      }
+    } catch { /* keep pool */ }
+  }
 
-  res.json({
-    head: `Results for "${q}"`,
-    searchResult: items.slice(0, 28)
-  });
+  const finalResults = rankAndFilterSearch(pool, q).slice(0, 32);
+  const payload = { head: `Results for "${q}"`, searchResult: finalResults };
+  if (finalResults.length > 0) {
+    await redisCache.setJson(qKey, payload, 10 * 60);
+  }
+  res.json(payload);
 });
 
 // ─── Mini-modal info ───────────────────────────────────────────────────────

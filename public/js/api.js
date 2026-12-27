@@ -379,6 +379,9 @@ export const api = {
     return requestJson(`/api/episodes?s=${encodeURIComponent(seasonId)}&series=${encodeURIComponent(seriesId)}`);
   },
 
+  getGenre: (genre, type) =>
+    requestJson(`/api/genre?genre=${encodeURIComponent(genre)}&type=${encodeURIComponent(type || 'm')}`),
+
   setLanguage: async (lang) => {
     if (await ensureExtension()) {
       try {

@@ -27,6 +27,7 @@ const FEATURED_ROTATION = [
 const state = {
   catalog: null,
   filter: 'all', // 'all' | 't' | 'm' | 'new' | 'mylist'
+  genre: '',
   myList: new Set(JSON.parse(localStorage.getItem('nm_mylist') || '[]')),
   miniCache: new Map(),
   featuredCache: new Map(),
@@ -80,6 +81,10 @@ const els = {
   billboardNext: document.getElementById('billboardNext'),
   billboardDots: document.getElementById('billboardDots'),
   billboardMaturity: document.getElementById('billboardMaturity'),
+  genreBar: document.getElementById('genreBar'),
+  genreBarHeading: document.getElementById('genreBarHeading'),
+  genreSelect: document.getElementById('genreSelect'),
+  genreClearBtn: document.getElementById('genreClearBtn'),
   rowsContainer: document.getElementById('rowsContainer'),
   exploreOverlay: document.getElementById('exploreOverlay'),
   exploreTitle: document.getElementById('exploreTitle'),
@@ -137,10 +142,63 @@ window.addEventListener('pageshow', () => {
 });
 
 function openPlayer(videoId) {
+  try {
+    const returnState = {
+      filter: state.filter,
+      genre: state.genre || '',
+      scrollY: window.scrollY || 0,
+      modalId: !els.detailModal.classList.contains('hide') ? (state.activeTitle?.id || null) : null
+    };
+    sessionStorage.setItem('kv_return_state', JSON.stringify(returnState));
+  } catch { /* ignore storage errors */ }
   document.body.classList.add('page-leaving');
   setTimeout(() => {
     window.location.href = `/player?id=${encodeURIComponent(videoId)}`;
   }, 190);
+}
+
+function updateGenreBar() {
+  if (!els.genreBar) return;
+  const show = state.filter === 't' || state.filter === 'm';
+  els.genreBar.classList.toggle('hide', !show);
+  if (show) {
+    if (els.genreBarHeading) els.genreBarHeading.textContent = state.filter === 't' ? 'Shows' : 'Movies';
+    if (els.genreSelect) els.genreSelect.value = state.genre || '';
+    if (els.genreClearBtn) els.genreClearBtn.classList.toggle('hide', !state.genre);
+  }
+}
+
+async function renderGenreResults(genre, type) {
+  const reqSeq = (state.genreReqSeq = (state.genreReqSeq || 0) + 1);
+  els.rowsContainer.innerHTML = `
+    <div class="genre-grid-wrap">
+      <div class="genre-grid-head"><h3>${genre} ${type === 't' ? 'Shows' : 'Movies'}</h3><span class="genre-grid-count">Loading…</span></div>
+      <div class="explore-grid">${Array.from({ length: 8 }, () => '<div class="search-sk-card"><div class="search-sk-media sk-bar"></div><div class="sk-bar sk-w-65" style="margin-top:8px"></div></div>').join('')}</div>
+    </div>
+  `;
+  try {
+    const data = await api.getGenre(genre, type);
+    if (reqSeq !== state.genreReqSeq) return;
+    const items = data.items || [];
+    const wrap = document.createElement('div');
+    wrap.className = 'genre-grid-wrap';
+    wrap.innerHTML = `<div class="genre-grid-head"><h3>${genre} ${type === 't' ? 'Shows' : 'Movies'}</h3><span class="genre-grid-count">${items.length} titles</span></div>`;
+    if (!items.length) {
+      wrap.innerHTML += `<div class="search-tv-empty">No ${genre} ${type === 't' ? 'shows' : 'movies'} found yet.</div>`;
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'explore-grid';
+      for (const item of items) {
+        grid.appendChild(createTitleCard(item));
+      }
+      wrap.appendChild(grid);
+    }
+    els.rowsContainer.innerHTML = '';
+    els.rowsContainer.appendChild(wrap);
+  } catch {
+    if (reqSeq !== state.genreReqSeq) return;
+    els.rowsContainer.innerHTML = `<div class="search-tv-empty">Could not load ${genre} right now. Try again.</div>`;
+  }
 }
 
 async function playItemDirectly(item) {
@@ -1136,13 +1194,39 @@ els.navTabs.addEventListener('click', (e) => {
   activeTabIdx = nextIdx;
   els.rowsContainer.style.setProperty('--tab-dir', String(dir));
   state.filter = btn.dataset.filter;
+  if (state.filter !== 't' && state.filter !== 'm') state.genre = '';
   allTabs.forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
+  updateGenreBar();
   els.rowsContainer.classList.remove('rows-switching');
   void els.rowsContainer.offsetWidth;
   els.rowsContainer.classList.add('rows-switching');
-  renderRows();
+  if ((state.filter === 't' || state.filter === 'm') && state.genre) {
+    renderGenreResults(state.genre, state.filter);
+  } else {
+    renderRows();
+  }
 });
+
+if (els.genreSelect) {
+  els.genreSelect.addEventListener('change', () => {
+    state.genre = els.genreSelect.value;
+    updateGenreBar();
+    if (state.genre) {
+      renderGenreResults(state.genre, state.filter === 't' ? 't' : 'm');
+    } else {
+      renderRows();
+    }
+  });
+}
+
+if (els.genreClearBtn) {
+  els.genreClearBtn.addEventListener('click', () => {
+    state.genre = '';
+    updateGenreBar();
+    renderRows();
+  });
+}
 
 if (els.billboardPrev) els.billboardPrev.onclick = () => cycleBillboard(-1);
 if (els.billboardNext) els.billboardNext.onclick = () => cycleBillboard(1);
@@ -1361,9 +1445,37 @@ async function init() {
     await Promise.allSettled(urlsToPreload.map((u) => preloadImg(u, 3000)));
 
     renderBillboard(catalog.featured);
+    updateGenreBar();
     renderRows();
     els.heroSkeleton?.classList.add('hide');
     els.billboard?.classList.remove('hide');
+
+    // Seamless return from player back to exact tab, genre, scroll, and modal
+    try {
+      const rawReturn = sessionStorage.getItem('kv_return_state');
+      if (rawReturn) {
+        sessionStorage.removeItem('kv_return_state');
+        const ret = JSON.parse(rawReturn);
+        if (ret.filter && ret.filter !== 'all') {
+          state.filter = ret.filter;
+          state.genre = ret.genre || '';
+          const allTabs = [...els.navTabs.querySelectorAll('.navigation-tab')];
+          allTabs.forEach((b) => b.classList.toggle('active', b.dataset.filter === state.filter));
+          updateGenreBar();
+          if ((state.filter === 't' || state.filter === 'm') && state.genre) {
+            await renderGenreResults(state.genre, state.filter);
+          } else {
+            renderRows();
+          }
+        }
+        if (Number.isFinite(ret.scrollY) && ret.scrollY > 0) {
+          requestAnimationFrame(() => window.scrollTo(0, ret.scrollY));
+        }
+        if (ret.modalId) {
+          openTitleModal(ret.modalId, null);
+        }
+      }
+    } catch { /* ignore restore errors */ }
   } catch (err) {
     els.heroSkeleton?.classList.add('hide');
     els.billboard?.classList.remove('hide');

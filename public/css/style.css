@@ -74,7 +74,7 @@ html, body {
 }
 
 .home-body {
-  background: radial-gradient(ellipse at 50% 0%, #24191b 0%, #141414 48%, #141414 100%);
+  background: var(--bg);
 }
 
 /* ── Unique GPU Cinema Motion System (Zero Layout Reflow) ────────────────── */
@@ -140,6 +140,26 @@ body.page-leaving .pinning-header {
 
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; }
+a[href], button:not(:disabled), summary, select, label[for], [role="button"], [role="tab"] { cursor: pointer; }
+button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+.skip-link {
+  position: fixed;
+  top: -64px;
+  left: 16px;
+  z-index: 999;
+  background: #ffffff;
+  color: #000000;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: top 0.14s ease;
+}
+.skip-link:focus { top: 12px; }
 .hide { display: none !important; }
 
 /* ── 2025 Netflix Header (Profile Left • Floating Pill Center • N Right) ─ */
@@ -201,7 +221,7 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   transform: rotate(180deg);
 }
 
-/* Quiet Netflix Dropdown Menu */
+/* Quiet Matte Dropdown Menu */
 .profile-menu {
   position: absolute;
   top: calc(100% + 12px);
@@ -209,11 +229,9 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   width: 264px;
   padding: 12px;
   border-radius: 8px;
-  background: rgba(20, 20, 20, 0.96);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: #181818;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
   opacity: 0;
   transform: translate3d(0, -6px, 0);
   transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
@@ -387,12 +405,15 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .search-box input {
   background: transparent;
   border: none;
-  outline: none;
   color: #fff;
-  font-size: 13.5px;
+  font-size: 14px;
   width: 0;
   opacity: 0;
   transition: width 0.24s ease, opacity 0.18s ease;
+}
+@media (max-width: 720px) {
+  .search-box input,
+  .search-overlay-input { font-size: 16px; }
 }
 
 .search-box.open input,
@@ -417,20 +438,17 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   width: 440px;
   max-height: 460px;
   overflow-y: auto;
-  background: rgba(20, 20, 20, 0.97);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+  background: #181818;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
   padding: 10px;
   z-index: 200;
 }
 
 .search-dropdown-header {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
   padding: 4px 10px 8px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
@@ -811,11 +829,8 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   gap: 8px;
   padding: 0 15px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(30, 30, 30, 0.78) 0%, rgba(14, 14, 14, 0.86) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 22px rgba(0, 0, 0, 0.45);
+  background: rgba(20, 20, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
@@ -835,14 +850,13 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #ff1a24 0%, #c90711 100%);
+  background: var(--accent);
   color: #fff;
   font-size: 6px;
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.2px;
-  border-radius: 4px;
-  box-shadow: 0 2px 6px rgba(229, 9, 20, 0.45);
+  border-radius: 3px;
   flex-shrink: 0;
 }
 
@@ -869,8 +883,8 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .btn-primary:hover { background: rgba(255, 255, 255, 0.84); }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(10px);
+  background: rgba(40, 40, 44, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
@@ -1825,9 +1839,8 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   min-width: 0;
   background: transparent;
   border: none;
-  outline: none;
   color: #ffffff;
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: clamp(22px, 3vw, 36px);
   font-weight: 700;
   letter-spacing: -0.3px;
   caret-color: var(--accent);
@@ -2482,11 +2495,10 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
   right: 28px;
   bottom: 92px;
   z-index: 30;
-  background: rgba(28, 28, 28, 0.96);
-  backdrop-filter: blur(18px);
+  background: #1a1a1c;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
   padding: 18px 20px;
   animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

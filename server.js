@@ -8,6 +8,7 @@ const catalog = require('./data/realCatalog');
 const tmdb = require('./lib/tmdb');
 const cfRefresh = require('./lib/cfRefresh');
 const fallbackStreams = require('./lib/fallbackStreams');
+const redisCache = require('./lib/redisCache');
 
 const app = express();
 app.disable('x-powered-by');
@@ -427,11 +428,13 @@ async function runHealthGuardCheck() {
       upstreamGuard.maintenance = false;
       upstreamGuard.consecutiveFails = 0;
       upstreamGuard.lastOkAt = Date.now();
+      await redisCache.setJson('kv:guard:state', { maintenance: false, updatedAt: Date.now() }, 300);
     } else {
       upstreamGuard.consecutiveFails += 1;
       if (!upstreamGuard.maintenance && upstreamGuard.consecutiveFails >= 2) {
         upstreamGuard.maintenance = true;
         console.warn('[guard] Upstream unreachable — entering maintenance safe mode.');
+        await redisCache.setJson('kv:guard:state', { maintenance: true, updatedAt: Date.now() }, 300);
       }
     }
   } finally {
@@ -450,6 +453,14 @@ function startHealthGuard() {
   // Initial check 3s after boot so the site switches to maintenance right away if origin is down
   upstreamGuard.timer = setTimeout(runHealthGuardCheck, 3000);
   if (upstreamGuard.timer.unref) upstreamGuard.timer.unref();
+  // Sync shared maintenance flag from Redis across load-balanced workers every 10s
+  const syncTimer = setInterval(async () => {
+    const shared = await redisCache.getJson('kv:guard:state');
+    if (shared && typeof shared.maintenance === 'boolean' && shared.maintenance !== upstreamGuard.maintenance) {
+      upstreamGuard.maintenance = shared.maintenance;
+    }
+  }, 10000);
+  if (syncTimer.unref) syncTimer.unref();
 }
 
 // Intercept all routes when in Maintenance Safe Mode (zero APIs or internals exposed)

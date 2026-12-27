@@ -930,8 +930,16 @@ function renderSearchSuggestions(items, query) {
   }
 }
 
-function renderSearchGrid(items, query) {
+function renderSearchGrid(items, query, isLoading = false) {
   if (!els.searchResultsGrid) return;
+  if (items.length === 0 && isLoading) {
+    lastGridSignature = '__loading__';
+    els.searchLiveCount.textContent = 'Searching…';
+    els.searchResultsGrid.innerHTML = Array.from({ length: 6 }, () =>
+      '<div class="search-sk-card"><div class="search-sk-media sk-bar"></div><div class="sk-bar sk-w-65" style="margin-top:8px"></div></div>'
+    ).join('');
+    return;
+  }
   const sig = items.map((i) => i.id).join(',');
   if (sig === lastGridSignature && items.length > 0) {
     els.searchLiveCount.textContent = query ? `${items.length} results` : 'Popular Searches';
@@ -942,11 +950,11 @@ function renderSearchGrid(items, query) {
   els.searchLiveCount.textContent = query ? `${items.length} results` : 'Popular Searches';
 
   if (items.length === 0) {
-    els.searchResultsGrid.innerHTML = `<div class="search-tv-empty">No titles matching “${query}” yet — try another letter or movie name.</div>`;
+    els.searchResultsGrid.innerHTML = `<div class="search-tv-empty">No titles matching “${query}”: try another spelling or movie name.</div>`;
     return;
   }
 
-  items.slice(0, 18).forEach((raw, idx) => {
+  items.slice(0, 18).forEach((raw) => {
     const item = {
       id: String(raw.id),
       title: raw.title || raw.t || `Title #${raw.id}`,
@@ -960,7 +968,6 @@ function renderSearchGrid(items, query) {
 
     const card = document.createElement('div');
     card.className = 'search-tv-card';
-    card.style.animationDelay = `${Math.min(idx * 18, 160)}ms`;
 
     const media = document.createElement('div');
     media.className = 'card-media';
@@ -1058,7 +1065,7 @@ function handleOverlayQueryChange(immediate = false) {
   const q = els.searchOverlayInput.value.trim();
   const instantItems = q ? rankClientSearch(localCatalogSearch(q), q) : localCatalogSearch('');
   renderSearchSuggestions(instantItems, q);
-  renderSearchGrid(instantItems, q);
+  renderSearchGrid(instantItems, q, Boolean(q));
 
   clearTimeout(overlaySearchTimer);
   if (!q) return;
@@ -1071,11 +1078,13 @@ function handleOverlayQueryChange(immediate = false) {
       // Put ranked server results FIRST, then any unique local matches
       const merged = rankClientSearch([...remote, ...instantItems], q);
       renderSearchSuggestions(merged, q);
-      renderSearchGrid(merged, q);
+      renderSearchGrid(merged, q, false);
     } catch {
-      // keep instant local matches
+      if (els.searchOverlayInput.value.trim() === q) {
+        renderSearchGrid(instantItems, q, false);
+      }
     }
-  }, immediate ? 20 : 160);
+  }, immediate ? 20 : 180);
 }
 
 let searchOverlayTimer = null;

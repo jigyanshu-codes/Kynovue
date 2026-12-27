@@ -770,8 +770,9 @@ async function normalizeSeriesSeasonOne(parsed, id) {
   return parsed;
 }
 
-function enrichSuggestTitles(obj) {
+async function enrichSuggestTitles(obj) {
   if (!obj || !Array.isArray(obj.suggest)) return obj;
+  const missing = [];
   for (const rel of obj.suggest) {
     if (!rel || !rel.id || rel.title) continue;
     const rid = String(rel.id);
@@ -783,7 +784,39 @@ function enrichSuggestTitles(obj) {
     const local = catalog.getTitleDetails(rid);
     if (local?.title && !/^(NetMirror )?Title #\d+$/.test(local.title)) {
       rel.title = local.title;
+      knownTitles.set(rid, { title: local.title, year: local.year || '', type: local.type || 'm' });
+      continue;
     }
+    const cached = await redisCache.getJson(`kv:title:${rid}`);
+    if (cached?.title) {
+      rel.title = cached.title;
+      knownTitles.set(rid, cached);
+      continue;
+    }
+    missing.push(rel);
+  }
+
+  // Fetch missing suggest titles in parallel (capped at 9, cached 7 days in Redis)
+  if (missing.length > 0 && !upstreamState.cloudflareChallenge) {
+    const ts = Math.floor(Date.now() / 1000);
+    await Promise.all(
+      missing.slice(0, 9).map(async (rel) => {
+        const rid = String(rel.id);
+        try {
+          const { text } = await fetchUpstream(
+            `${UPSTREAM_URL}/post.php?id=${encodeURIComponent(rid)}&t=${ts}`,
+            { headers: { Referer: `${UPSTREAM_URL}/home`, 'X-Requested-With': 'XMLHttpRequest' } }
+          );
+          const p = JSON.parse(text);
+          if (p?.title && !/^(NetMirror )?Title #\d+$/.test(p.title)) {
+            rel.title = p.title;
+            const meta = { title: p.title, year: p.year || rel.y || '', type: p.type || 'm' };
+            knownTitles.set(rid, meta);
+            await redisCache.setJson(`kv:title:${rid}`, meta, 7 * 24 * 60 * 60);
+          }
+        } catch { /* leave empty cleanly */ }
+      })
+    );
   }
   return obj;
 }
@@ -823,7 +856,7 @@ app.get('/api/title', async (req, res) => {
           knownTitles.set(id, { title: parsed.title, year: parsed.year || '', type: parsed.type || 'm' });
         }
         await normalizeSeriesSeasonOne(parsed, id);
-        enrichSuggestTitles(parsed);
+        await enrichSuggestTitles(parsed);
         parsed.poster = proxyImgUrl(parsed.poster || `https://imgcdn.kim/poster/341/${id}.jpg`, id);
         parsed.backdrop = proxyImgUrl(parsed.backdrop || `https://imgcdn.kim/poster/h/${id}.jpg`, id);
         const art = await tmdb.resolveArtwork(id, parsed);
@@ -854,7 +887,7 @@ app.get('/api/title', async (req, res) => {
     if (known?.title && (!data.title || data.title.startsWith('Title #'))) {
       data.title = known.title;
     }
-    enrichSuggestTitles(data);
+    await enrichSuggestTitles(data);
     data.poster = proxyImgUrl(data.poster || `https://imgcdn.kim/poster/341/${id}.jpg`, id);
     data.backdrop = proxyImgUrl(data.backdrop || `https://imgcdn.kim/poster/h/${id}.jpg`, id);
   }

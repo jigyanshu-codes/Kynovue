@@ -102,13 +102,19 @@ async function main() {
   console.log(`Opening ${path.basename(browserPath)} -> ${TARGET_URL}`);
   console.log('Complete the verification / sign-in in the browser window. Waiting for cookies...');
 
-  const proc = spawn(browserPath, [
+  const chromeArgs = [
     `--user-data-dir=${PROFILE_DIR}`,
     `--remote-debugging-port=${DEBUG_PORT}`,
     '--no-first-run',
-    '--no-default-browser-check',
-    TARGET_URL
-  ], { stdio: 'ignore' });
+    '--no-default-browser-check'
+  ];
+  if (process.env.CHROME_PROXY) {
+    chromeArgs.push(`--proxy-server=${process.env.CHROME_PROXY}`);
+    console.log(`Using proxy: ${process.env.CHROME_PROXY}`);
+  }
+  chromeArgs.push(TARGET_URL);
+
+  const proc = spawn(browserPath, chromeArgs, { stdio: 'ignore' });
 
   let closed = false;
   proc.on('exit', () => { closed = true; });

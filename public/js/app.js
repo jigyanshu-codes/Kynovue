@@ -449,7 +449,7 @@ function renderRows() {
   if (rows.length === 0 || rows.every((r) => r.items.length === 0)) {
     const empty = document.createElement('div');
     empty.className = 'lolomo-row';
-    empty.innerHTML = '<div class="row-header-row"><h2 class="row-header-title">Nothing here yet — click + on any title to add it to My List.</h2></div>';
+    empty.innerHTML = '<div class="row-header-row"><h2 class="row-header-title">Nothing here yet: click + on any title to add it to My List.</h2></div>';
     els.rowsContainer.appendChild(empty);
     return;
   }
@@ -463,7 +463,7 @@ function renderRows() {
     headerRow.className = 'row-header-row';
     const titleEl = document.createElement('h2');
     titleEl.className = 'row-header-title';
-    titleEl.textContent = row.title;
+    titleEl.textContent = String(row.title || '').replace(/Netflix/gi, 'Kynovue').replace(/\.$/, '');
     const exploreEl = document.createElement('span');
     exploreEl.className = 'row-explore';
     exploreEl.textContent = 'Explore All ›';

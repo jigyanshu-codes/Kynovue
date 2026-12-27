@@ -65,6 +65,9 @@ app.use((req, res, next) => {
   if (req.secure || req.get('x-forwarded-proto') === 'https' || req.hostname === 'localhost' || req.hostname === '127.0.0.1') {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   }
+  if (req.secure || req.get('x-forwarded-proto') === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
   res.setHeader(
@@ -490,7 +493,11 @@ setInterval(() => {
 }, 2 * 60 * 1000).unref();
 
 app.use('/api/cli', express.text({ type: 'text/plain', limit: '8kb' }), (req, res, next) => {
-  rateLimit(240)(req, res, next);
+  const ip = req.socket?.remoteAddress || req.ip || '';
+  if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  next();
 });
 
 app.post('/api/cli/heartbeat', (req, res) => {

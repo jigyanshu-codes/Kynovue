@@ -102,22 +102,12 @@ body.page-leaving .pinning-header {
 }
 
 .rows-container.rows-switching .lolomo-row {
-  animation: rowsDirectionalEnter 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rowsFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.rows-container.rows-switching .lolomo-row:nth-child(2) { animation-delay: 35ms; }
-.rows-container.rows-switching .lolomo-row:nth-child(3) { animation-delay: 70ms; }
-.rows-container.rows-switching .lolomo-row:nth-child(4) { animation-delay: 105ms; }
-
-@keyframes rowsDirectionalEnter {
-  from {
-    opacity: 0;
-    transform: translate3d(calc(var(--tab-dir, 1) * 24px), 8px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+@keyframes rowsFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes heroChildReveal {
@@ -669,6 +659,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   padding: 0 4% 52px;
   overflow: hidden;
   background: #09090b;
+  isolation: isolate;
 }
 
 .billboard-bg {
@@ -679,6 +670,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   object-fit: cover;
   object-position: center 20%;
   z-index: 0;
+  transform: translateZ(0);
   transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -837,7 +829,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 .billboard-right-rail {
   position: absolute;
   right: 0;
-  bottom: 92px;
+  bottom: 52px;
   z-index: 3;
   display: flex;
   align-items: center;
@@ -932,8 +924,6 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 .lolomo-row {
   margin-bottom: 44px;
   position: relative;
-  content-visibility: auto;
-  contain-intrinsic-size: 0 230px;
 }
 
 .row-header-row {

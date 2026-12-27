@@ -147,13 +147,6 @@ private fun KynovuePlusApp() {
     var activeTitle by remember { mutableStateOf<KvTitle?>(null) }
     var playRequest by remember { mutableStateOf<PlayRequest?>(null) }
 
-    val localCatalog = remember(home) {
-        buildList {
-            home?.featured?.let(::add)
-            home?.rows?.forEach { addAll(it.items) }
-        }.distinctBy { it.id }
-    }
-
     fun loadHome() {
         scope.launch {
             if (home == null) homeLoading = true
@@ -263,7 +256,6 @@ private fun KynovuePlusApp() {
                 )
 
                 NavTab.EXPLORE -> ExploreScreen(
-                    localCatalog = localCatalog,
                     onSelectTitle = { activeTitle = it }
                 )
 
@@ -623,7 +615,6 @@ private fun HomeScreen(
 
 @Composable
 private fun ExploreScreen(
-    localCatalog: List<KvTitle>,
     onSelectTitle: (KvTitle) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -631,29 +622,20 @@ private fun ExploreScreen(
     var selectedGenre by remember { mutableStateOf("Action") }
     var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var hasSearched by remember { mutableStateOf(false) }
 
     LaunchedEffect(query, mediaType, selectedGenre) {
         if (query.isNotBlank()) {
-            val q = query.trim().lowercase()
-            // 0ms instant local matches while live global search runs
-            val localMatches = localCatalog.filter {
-                it.title.lowercase().contains(q)
-            }.take(12)
-            if (localMatches.isNotEmpty()) {
-                results = localMatches
-                loading = false
-            } else {
-                loading = true
-            }
-            delay(220)
+            // No local preview flash — show spinner cleanly and display final deduplicated results once.
+            loading = true
+            hasSearched = false
+            delay(400)
             val remote = runCatching { KynovueApi.search(query) }.getOrDefault(emptyList())
-            if (remote.isNotEmpty()) {
-                results = remote
-            } else if (localMatches.isEmpty()) {
-                results = emptyList()
-            }
+            results = remote
+            hasSearched = true
             loading = false
         } else {
+            hasSearched = false
             loading = true
             results = runCatching { KynovueApi.getGenre(selectedGenre, mediaType) }.getOrDefault(emptyList())
             loading = false
@@ -750,7 +732,7 @@ private fun ExploreScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = AccentRed, strokeWidth = 3.dp)
             }
-        } else if (results.isEmpty()) {
+        } else if (results.isEmpty() && (query.isBlank() || hasSearched)) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = if (query.isNotBlank()) "No results for \"$query\"" else "No titles found",

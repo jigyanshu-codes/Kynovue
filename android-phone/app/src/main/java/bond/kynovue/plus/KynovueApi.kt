@@ -281,6 +281,34 @@ object KynovueApi {
 
     private val streamCache = mutableMapOf<String, Pair<Long, KvStream>>()
     private val searchCache = mutableMapOf<String, List<KvTitle>>()
+    private val genreCache = mutableMapOf<String, List<KvTitle>>()
+
+    /**
+     * Deduplicates titles returned by /api/search & /api/genre (upstream ID vs TMDB backfill ID).
+     * Prefers entries that have year/rating metadata.
+     */
+    private fun dedupeTitles(items: List<KvTitle>): List<KvTitle> {
+        val byKey = LinkedHashMap<String, KvTitle>()
+        for (item in items) {
+            val normTitle = item.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+            if (normTitle.isBlank()) continue
+            val existing = byKey[normTitle]
+            if (existing == null) {
+                byKey[normTitle] = item
+            } else {
+                val existingScore = (if (existing.year.isNotBlank()) 2 else 0) +
+                    (if (existing.rating.isNotBlank()) 1 else 0) +
+                    (if (!existing.backdrop.contains("/api/poster/")) 1 else 0)
+                val newScore = (if (item.year.isNotBlank()) 2 else 0) +
+                    (if (item.rating.isNotBlank()) 1 else 0) +
+                    (if (!item.backdrop.contains("/api/poster/")) 1 else 0)
+                if (newScore > existingScore) {
+                    byKey[normTitle] = item
+                }
+            }
+        }
+        return byKey.values.toList()
+    }
 
     fun parseHomeJson(raw: String): KvHome {
         val root = JSONObject(raw)
@@ -316,27 +344,33 @@ object KynovueApi {
         searchCache[key]?.let { return it }
         val root = JSONObject(getJson("/api/search?q=${enc(query.trim())}"))
         val arr = root.optJSONArray("searchResult") ?: return emptyList()
-        val result = buildList {
+        val raw = buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val t = parseTitle(o)
                 if (t.id.isNotBlank()) add(t)
             }
         }
+        val result = dedupeTitles(raw)
         if (result.isNotEmpty()) searchCache[key] = result
         return result
     }
 
     suspend fun getGenre(genre: String, type: String): List<KvTitle> {
+        val key = "${type.lowercase()}:${genre.lowercase()}"
+        genreCache[key]?.let { return it }
         val root = JSONObject(getJson("/api/genre?genre=${enc(genre)}&type=${enc(type)}"))
         val arr = root.optJSONArray("items") ?: return emptyList()
-        return buildList {
+        val raw = buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val t = parseTitle(o)
                 if (t.id.isNotBlank()) add(t)
             }
         }
+        val result = dedupeTitles(raw)
+        if (result.isNotEmpty()) genreCache[key] = result
+        return result
     }
 
     suspend fun getTitleDetail(id: String): KvDetail {

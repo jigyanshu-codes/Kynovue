@@ -69,7 +69,7 @@
 
     const brand = document.createElement('div');
     brand.className = 'kv-ctx-header';
-    brand.innerHTML = '<span class="kv-ctx-k">K</span><span>Kynovue</span>';
+    brand.innerHTML = '<img src="/img/logo.svg" alt="" width="15" height="18" class="kv-ctx-logo"><span>Kynovue</span>';
     menu.appendChild(brand);
     addSep(menu);
 

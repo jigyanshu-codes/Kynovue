@@ -3781,6 +3781,13 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   color: rgba(255, 255, 255, 0.65);
 }
 
+.kv-ctx-logo {
+  display: block;
+  width: 15px;
+  height: 18px;
+  object-fit: contain;
+}
+
 .kv-ctx-k {
   display: inline-flex;
   align-items: center;

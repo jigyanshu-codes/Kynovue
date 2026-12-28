@@ -9,7 +9,8 @@
 node_modules/
 dist/
 release/
-*.dmg
+data/users.json
+data/users.json.tmp
 *.blockmap
 public/*.zip
 

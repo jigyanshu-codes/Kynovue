@@ -2209,8 +2209,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     flex: 1 0 100% !important;
     width: 100% !important;
     min-width: 0;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
     scrollbar-width: none !important;
     padding-bottom: 2px;
   }
@@ -2218,60 +2218,82 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   .nav-pill-bar {
     display: flex !important;
     align-items: center !important;
-    gap: 8px !important;
-    padding: 4px 6px !important;
-    width: max-content !important;
-    min-width: 100% !important;
-    box-sizing: border-box;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    padding: 4px 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
     border-radius: 999px !important;
+  }
+
+  .search-toggle-btn {
+    width: 30px !important;
+    height: 30px !important;
+    flex: 0 0 30px !important;
   }
 
   .tabbed-primary-navigation {
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
-    gap: 14px !important;
+    gap: 11px !important;
     list-style: none !important;
     margin: 0 !important;
-    padding: 0 6px 0 0 !important;
+    padding: 0 !important;
   }
 
   .navigation-tab {
-    font-size: 13px !important;
+    font-size: 12px !important;
     padding: 6px 2px !important;
     white-space: nowrap !important;
   }
 
   .search-box.open input,
   .search-box input:focus {
-    width: 170px !important;
+    width: 160px !important;
   }
 
-  /* Full-bleed mobile hero */
+  /* Full-bleed mobile hero — properly padded left/right & dots below buttons */
   .hero-stage {
-    margin-bottom: 8px !important;
+    margin-bottom: 6px !important;
+    overflow: hidden !important;
   }
   .billboard {
-    height: 58svh !important;
-    min-height: 390px !important;
-    max-height: 520px !important;
-    padding: calc(env(safe-area-inset-top, 0px) + 104px) 16px 28px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    align-items: flex-start !important;
+    height: 60svh !important;
+    min-height: 410px !important;
+    max-height: 540px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 108px) 16px 48px !important;
+    box-sizing: border-box !important;
+  }
+  .billboard-bg {
+    object-position: center 20% !important;
   }
   .billboard-arrow {
     display: none !important;
   }
   .billboard-dots {
-    bottom: 10px !important;
-    right: 16px !important;
-    left: auto !important;
-    transform: none !important;
+    position: absolute !important;
+    bottom: 14px !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    z-index: 4 !important;
   }
   .billboard-content {
+    position: relative !important;
+    width: 100% !important;
     max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
   }
   .billboard-logo {
-    max-width: 220px !important;
-    max-height: 72px !important;
+    max-width: 210px !important;
+    max-height: 68px !important;
   }
   .billboard-title {
     font-size: clamp(24px, 7vw, 34px) !important;
@@ -2291,6 +2313,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     overflow: hidden !important;
   }
   .billboard-actions {
+    display: flex !important;
+    align-items: center !important;
     gap: 10px !important;
     margin-top: 12px !important;
   }
@@ -2299,6 +2323,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     min-height: 44px !important;
     padding: 10px 20px !important;
     font-size: 14px !important;
+    flex: 0 0 auto !important;
   }
   .billboard-right-rail {
     display: none !important;
@@ -2347,24 +2372,41 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     padding: 0 14px calc(env(safe-area-inset-bottom, 0px) + 32px) !important;
   }
 
-  /* Full-width bottom-sheet detail modal */
+  /* Full-width SCROLLABLE bottom-sheet detail modal */
   .modal-backdrop,
   .detail-modal-backdrop {
-    align-items: flex-end !important;
-    padding: 0 !important;
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) 0 0 !important;
   }
   .detail-modal,
   .modal-card {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 92svh !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: calc(100svh - 28px) !important;
     margin: 0 !important;
+    overflow: visible !important;
     border-radius: 18px 18px 0 0 !important;
-    padding-bottom: env(safe-area-inset-bottom, 16px) !important;
+    padding-bottom: calc(env(safe-area-inset-bottom, 20px) + 24px) !important;
   }
   .modal-body,
   .detail-modal-body {
     padding: 16px !important;
+  }
+  .modal-hero-actions .btn-icon,
+  .btn-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 44px !important;
+    height: 44px !important;
+    color: #fff !important;
   }
 
   .search-box input,

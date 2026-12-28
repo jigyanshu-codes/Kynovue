@@ -700,7 +700,13 @@ async function init() {
     if (!allowed) return;
   }
   const params = new URLSearchParams(window.location.search);
-  const videoId = params.get('id') || '81262746';
+  const storedId = (() => { try { return sessionStorage.getItem('kv_active_play_id') || ''; } catch { return ''; } })();
+  const videoId = params.get('id') || storedId || '81262746';
+  try {
+    if (window.location.pathname !== '/' || window.location.search) {
+      history.replaceState(null, '', '/');
+    }
+  } catch { /* ignore */ }
   currentVideoId = videoId;
 
   if (els.nextUpCancelBtn) {

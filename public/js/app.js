@@ -150,10 +150,11 @@ function openPlayer(videoId) {
       modalId: !els.detailModal.classList.contains('hide') ? (state.activeTitle?.id || null) : null
     };
     sessionStorage.setItem('kv_return_state', JSON.stringify(returnState));
+    sessionStorage.setItem('kv_active_play_id', String(videoId));
   } catch { /* ignore storage errors */ }
   document.body.classList.add('page-leaving');
   setTimeout(() => {
-    window.location.href = `/player?id=${encodeURIComponent(videoId)}`;
+    window.location.href = '/player';
   }, 190);
 }
 

@@ -9,6 +9,7 @@ const tmdb = require('./lib/tmdb');
 const cfRefresh = require('./lib/cfRefresh');
 const fallbackStreams = require('./lib/fallbackStreams');
 const redisCache = require('./lib/redisCache');
+const userStore = require('./lib/userStore');
 
 const app = express();
 app.disable('x-powered-by');
@@ -2057,6 +2058,174 @@ app.get('/api/backdrop/:id.svg', (_req, res) => {
   <rect width="1280" height="720" fill="url(#spot)"/>
 </svg>`;
   res.type('image/svg+xml').send(svg);
+});
+
+// ─── User Auth, Profiles & Synced Watch/MyList/Search History ─────────────
+const AUTH_COOKIE = 'kv_auth';
+const AUTH_TTL_SEC = 30 * 24 * 3600;
+
+function signAuthCookie(email) {
+  const exp = Math.floor(Date.now() / 1000) + AUTH_TTL_SEC;
+  const payload = Buffer.from(`${email}|${exp}`).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex').slice(0, 32);
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthCookie(raw) {
+  if (!raw || typeof raw !== 'string' || !raw.includes('.')) return null;
+  const [payload, sig] = raw.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex').slice(0, 32);
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const decoded = Buffer.from(payload, 'base64url').toString('utf8');
+  const [email, expStr] = decoded.split('|');
+  if (!email || Math.floor(Date.now() / 1000) > Number(expStr || 0)) return null;
+  return email;
+}
+
+function setAuthCookie(req, res, email) {
+  const secure = Boolean(req.secure || req.get('x-forwarded-proto') === 'https');
+  const token = signAuthCookie(email);
+  res.setHeader(
+    'Set-Cookie',
+    `${AUTH_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${AUTH_TTL_SEC}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
+  );
+}
+
+function clearAuthCookie(req, res) {
+  const secure = Boolean(req.secure || req.get('x-forwarded-proto') === 'https');
+  res.setHeader(
+    'Set-Cookie',
+    `${AUTH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
+  );
+}
+
+async function getAuthedUser(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const email = verifyAuthCookie(cookies[AUTH_COOKIE]);
+  if (!email) return null;
+  return userStore.getUser(email);
+}
+
+app.get('/api/auth/me', async (req, res) => {
+  const u = await getAuthedUser(req);
+  if (!u) return res.json({ user: null });
+  res.json({ user: userStore.publicUser(u) });
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  const result = await userStore.register({
+    email: req.body?.email,
+    password: req.body?.password,
+    name: req.body?.name
+  });
+  if (result.error) return res.status(400).json({ error: result.error });
+  setAuthCookie(req, res, result.user.email);
+  res.json({ user: result.user });
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const result = await userStore.login({
+    email: req.body?.email,
+    password: req.body?.password
+  });
+  if (result.error) return res.status(401).json({ error: result.error });
+  setAuthCookie(req, res, result.user.email);
+  res.json({ user: result.user });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  clearAuthCookie(req, res);
+  res.json({ ok: true });
+});
+
+app.post('/api/user/profile', async (req, res) => {
+  const u = await getAuthedUser(req);
+  if (!u) return res.status(401).json({ error: 'Sign in required' });
+  if (typeof req.body?.name === 'string' && req.body.name.trim()) {
+    u.name = req.body.name.trim().slice(0, 40);
+  }
+  if (typeof req.body?.avatarColor === 'string' && userStore.AVATAR_COLORS.includes(req.body.avatarColor)) {
+    u.avatarColor = req.body.avatarColor;
+  }
+  if (typeof req.body?.audioPref === 'string' && ['', 'hin', 'eng'].includes(req.body.audioPref)) {
+    u.audioPref = req.body.audioPref;
+  }
+  await userStore.saveUser(u);
+  res.json({ user: userStore.publicUser(u) });
+});
+
+app.post('/api/user/mylist', async (req, res) => {
+  const u = await getAuthedUser(req);
+  if (!u) return res.status(401).json({ error: 'Sign in required' });
+  const item = req.body?.item;
+  if (!item || !item.id) return res.status(400).json({ error: 'Missing item' });
+  const id = String(item.id);
+  u.myList = Array.isArray(u.myList) ? u.myList : [];
+  const exists = u.myList.some((x) => String(x.id) === id);
+  if (exists && req.body?.action !== 'add') {
+    u.myList = u.myList.filter((x) => String(x.id) !== id);
+  } else if (!exists) {
+    u.myList.unshift({
+      id,
+      title: String(item.title || '').slice(0, 120),
+      poster: String(item.poster || ''),
+      backdrop: String(item.backdrop || ''),
+      year: String(item.year || ''),
+      type: String(item.type || 'm'),
+      addedAt: Date.now()
+    });
+    u.myList = u.myList.slice(0, 100);
+  }
+  await userStore.saveUser(u);
+  res.json({ myList: u.myList });
+});
+
+app.post('/api/user/history', async (req, res) => {
+  const u = await getAuthedUser(req);
+  if (!u) return res.status(401).json({ error: 'Sign in required' });
+  if (req.body?.action === 'clear') {
+    u.watchHistory = [];
+    await userStore.saveUser(u);
+    return res.json({ watchHistory: [] });
+  }
+  const entry = req.body?.entry;
+  if (!entry || !entry.id) return res.status(400).json({ error: 'Missing entry' });
+  const id = String(entry.id);
+  u.watchHistory = (Array.isArray(u.watchHistory) ? u.watchHistory : []).filter((x) => String(x.id) !== id);
+  u.watchHistory.unshift({
+    id,
+    title: String(entry.title || '').slice(0, 120),
+    subtitle: String(entry.subtitle || '').slice(0, 120),
+    backdrop: String(entry.backdrop || ''),
+    type: String(entry.type || 'm'),
+    position: Math.max(0, Number(entry.position) || 0),
+    duration: Math.max(0, Number(entry.duration) || 0),
+    updatedAt: Date.now()
+  });
+  u.watchHistory = u.watchHistory.slice(0, 40);
+  await userStore.saveUser(u);
+  res.json({ watchHistory: u.watchHistory });
+});
+
+app.post('/api/user/search-history', async (req, res) => {
+  const u = await getAuthedUser(req);
+  if (!u) return res.status(401).json({ error: 'Sign in required' });
+  if (req.body?.action === 'clear') {
+    u.searchHistory = [];
+    await userStore.saveUser(u);
+    return res.json({ searchHistory: [] });
+  }
+  const q = String(req.body?.query || '').trim().slice(0, 60);
+  if (!q) return res.json({ searchHistory: u.searchHistory || [] });
+  u.searchHistory = (Array.isArray(u.searchHistory) ? u.searchHistory : []).filter(
+    (x) => x.toLowerCase() !== q.toLowerCase()
+  );
+  u.searchHistory.unshift(q);
+  u.searchHistory = u.searchHistory.slice(0, 20);
+  await userStore.saveUser(u);
+  res.json({ searchHistory: u.searchHistory });
 });
 
 // ─── Recent play heartbeat ────────────────────────────────────────────────

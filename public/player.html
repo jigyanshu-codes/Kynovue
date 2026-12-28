@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Player - Kynovue</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
-  <link rel="stylesheet" href="/css/style.css?v=20261228o">
+  <link rel="stylesheet" href="/css/style.css?v=20261228p">
   <script src="/js/gate.js"></script>
   <script src="/vendor/hls.min.js"></script>
 </head>
@@ -73,17 +73,15 @@
       <p class="pause-ep-desc" id="pauseEpDesc"></p>
     </div>
 
-    <!-- Minimal top bar (Back arrow + Kynovue badge) -->
+    <!-- Minimal Netflix top bar (Back arrow only, no corner clutter) -->
     <div class="player-top-bar">
       <a href="/" class="player-back-btn" id="playerBackBtn" aria-label="Back to Browse" title="Back to Browse">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7"/>
         </svg>
       </a>
 
-      <div class="player-top-right">
-        <span class="player-top-brand">KYNOVUE</span>
-      </div>
+      <div class="player-top-right"></div>
     </div>
 
     <!-- Popover: Audio & Subtitles two-column Netflix panel -->
@@ -130,7 +128,7 @@
           <div class="seek-progress-fill" id="seekFill"></div>
           <input type="range" min="0" max="100" step="0.1" value="0" class="seek-slider" id="seekSlider" aria-label="Seek">
         </div>
-        <span class="time-readout" id="timeReadout">0:00 / 0:00</span>
+        <span class="time-readout" id="timeReadout">0:00</span>
       </div>
 
       <div class="controls-row">
@@ -153,7 +151,9 @@
 
           <div class="volume-group">
             <button class="ctrl-icon-btn" id="muteBtn" aria-label="Mute or Unmute" title="Mute (M)"></button>
-            <input type="range" min="0" max="1" step="0.05" value="1" class="volume-slider" id="volumeSlider" aria-label="Volume">
+            <div class="volume-popover">
+              <input type="range" min="0" max="1" step="0.05" value="1" class="volume-slider" id="volumeSlider" aria-label="Volume">
+            </div>
           </div>
         </div>
 
@@ -222,7 +222,7 @@
     </div>
   </main>
 
-  <script type="module" src="/js/guard.js?v=20261228o"></script>
-  <script type="module" src="/js/player.js?v=20261228o"></script>
+  <script type="module" src="/js/guard.js?v=20261228p"></script>
+  <script type="module" src="/js/player.js?v=20261228p"></script>
 </body>
 </html>

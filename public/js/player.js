@@ -599,7 +599,7 @@ els.video.addEventListener('timeupdate', () => {
       }
     }
   }
-  els.timeReadout.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+  els.timeReadout.textContent = dur > 0 ? `-${formatTime(Math.max(0, dur - cur))}` : formatTime(cur);
 });
 
 els.seekSlider.addEventListener('input', () => {

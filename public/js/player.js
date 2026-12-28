@@ -71,8 +71,54 @@ let currentHistoryEntry = null;
 let nextUpDismissed = false;
 let nextUpId = '';
 let lastSavedPosAt = 0;
+let lastHistorySyncAt = 0;
 
-function saveContinueWatching(progressPct) {
+function getKvCsrf() {
+  const m = document.cookie.match(/(?:^|;\s*)kv_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function syncHistoryToServer(entry, progressPct, force = false) {
+  const now = Date.now();
+  if (!force && now - lastHistorySyncAt < 9000) return;
+  lastHistorySyncAt = now;
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-kv-token': getKvCsrf()
+  };
+  if (progressPct >= 94) {
+    fetch('/api/user/history', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify({ action: 'remove', id: entry.id }),
+      keepalive: true
+    }).catch(() => {});
+    return;
+  }
+  const dur = Number(els.video?.duration) || 0;
+  const pos = Number(els.video?.currentTime) || 0;
+  fetch('/api/user/history', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers,
+    body: JSON.stringify({
+      entry: {
+        id: entry.id,
+        playId: entry.playId || currentVideoId || entry.id,
+        title: entry.title || '',
+        poster: entry.poster || '',
+        backdrop: entry.backdrop || entry.poster || '',
+        type: entry.type || 'm',
+        position: Math.max(0, Math.floor(pos)),
+        duration: Math.max(0, Math.floor(dur))
+      }
+    }),
+    keepalive: true
+  }).catch(() => {});
+}
+
+function saveContinueWatching(progressPct, forceSync = false) {
   if (!currentHistoryEntry || !currentHistoryEntry.id) return;
   try {
     const list = JSON.parse(localStorage.getItem('kv_history') || '[]');
@@ -81,6 +127,7 @@ function saveContinueWatching(progressPct) {
     );
     if (progressPct >= 94) {
       localStorage.setItem('kv_history', JSON.stringify(filtered.slice(0, 12)));
+      syncHistoryToServer(currentHistoryEntry, progressPct, true);
       return;
     }
     const entry = {
@@ -89,6 +136,7 @@ function saveContinueWatching(progressPct) {
       updatedAt: Date.now()
     };
     localStorage.setItem('kv_history', JSON.stringify([entry, ...filtered].slice(0, 12)));
+    syncHistoryToServer(entry, progressPct, forceSync);
   } catch { /* ignore storage errors */ }
 }
 let activeAudioId = -1;
@@ -428,6 +476,8 @@ els.video.addEventListener('play', () => {
 els.video.addEventListener('pause', () => {
   els.playPauseBtn.innerHTML = PLAYER_ICONS.play;
   els.shell.classList.remove('idle');
+  const dur = els.video.duration || 0;
+  if (dur > 0) saveContinueWatching((els.video.currentTime / dur) * 100, true);
   resetIdleTimer();
 });
 els.video.addEventListener('waiting', () => els.spinner.classList.remove('hide'));
@@ -733,9 +783,9 @@ async function init() {
       hdsd: 'HD',
       poster: meta.poster || (/^tmdb-/.test(parentId)
         ? `/api/poster/${encodeURIComponent(parentId)}.svg`
-        : `/api/img?url=${encodeURIComponent(`https://imgcdn.kim/poster/341/${parentId}.jpg`)}&id=${encodeURIComponent(parentId)}&v=2`)
+        : `https://imgcdn.kim/poster/341/${encodeURIComponent(parentId)}.jpg`)
     };
-    saveContinueWatching(6);
+    saveContinueWatching(6, true);
     els.playerTitle.textContent = titleText;
     els.pauseTitle.textContent = titleText;
     els.pauseTitle.classList.remove('hide');
@@ -939,5 +989,14 @@ async function init() {
   sendBeat();
   setInterval(sendBeat, 1000);
 })();
+
+window.addEventListener('pagehide', () => {
+  const dur = els.video?.duration || 0;
+  if (dur > 0) saveContinueWatching((els.video.currentTime / dur) * 100, true);
+});
+window.addEventListener('beforeunload', () => {
+  const dur = els.video?.duration || 0;
+  if (dur > 0) saveContinueWatching((els.video.currentTime / dur) * 100, true);
+});
 
 init();

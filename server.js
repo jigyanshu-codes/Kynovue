@@ -2207,8 +2207,10 @@ app.post('/api/user/history', async (req, res) => {
   u.watchHistory = (Array.isArray(u.watchHistory) ? u.watchHistory : []).filter((x) => String(x.id) !== id);
   u.watchHistory.unshift({
     id,
+    playId: String(entry.playId || id),
     title: String(entry.title || '').slice(0, 120),
     subtitle: String(entry.subtitle || '').slice(0, 120),
+    poster: String(entry.poster || ''),
     backdrop: String(entry.backdrop || ''),
     type: String(entry.type || 'm'),
     position: Math.max(0, Number(entry.position) || 0),

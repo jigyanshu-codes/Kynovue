@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Player - Kynovue</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
-  <link rel="stylesheet" href="/css/style.css?v=20261228m">
+  <link rel="stylesheet" href="/css/style.css?v=20261228n">
   <script src="/js/gate.js"></script>
   <script src="/vendor/hls.min.js"></script>
 </head>
@@ -13,9 +13,41 @@
   <main class="player-shell" id="playerShell">
     <video id="videoElement" playsinline crossorigin="anonymous" controlsList="nodownload noplaybackrate" disableRemotePlayback></video>
 
-    <!-- Kynovue K opening / buffering loader -->
+    <!-- Kynovue K ribbon loading animation -->
     <div class="player-loader hide" id="playerSpinner" aria-hidden="true">
-      <img src="/img/logo.svg" width="60" height="70" class="loader-n-pulse" alt="">
+      <div class="kv-k-loader">
+        <svg class="kv-k-ring" viewBox="0 0 88 88" aria-hidden="true">
+          <circle class="kv-k-ring-track" cx="44" cy="44" r="39" />
+          <circle class="kv-k-ring-arc" cx="44" cy="44" r="39" />
+        </svg>
+        <svg class="kv-k-mark" viewBox="0 0 36 44" aria-hidden="true">
+          <defs>
+            <clipPath id="kvLoadClip">
+              <path d="M0 0 H36 V41.2 Q18 38.4 0 41.2 Z"/>
+            </clipPath>
+            <linearGradient id="kvLoadBack" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e50914"/>
+              <stop offset="55%" stop-color="#b20710"/>
+              <stop offset="100%" stop-color="#83040a"/>
+            </linearGradient>
+            <linearGradient id="kvLoadStem" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e50914"/>
+              <stop offset="50%" stop-color="#c40812"/>
+              <stop offset="100%" stop-color="#9e060e"/>
+            </linearGradient>
+            <linearGradient id="kvLoadLeg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ff2630"/>
+              <stop offset="45%" stop-color="#e50914"/>
+              <stop offset="100%" stop-color="#c80710"/>
+            </linearGradient>
+          </defs>
+          <g clip-path="url(#kvLoadClip)">
+            <polygon class="kv-k-part kv-k-arm" points="23.4,3 32,3 14.4,24.4 6.2,24.4" fill="url(#kvLoadBack)"/>
+            <rect class="kv-k-part kv-k-stem" x="4" y="3" width="7.8" height="39" fill="url(#kvLoadStem)"/>
+            <polygon class="kv-k-part kv-k-leg" points="9.6,21.2 15.8,15.6 32.4,42 23.4,42" fill="url(#kvLoadLeg)"/>
+          </g>
+        </svg>
+      </div>
     </div>
 
     <div class="player-center-feedback hide" id="centerFeedback" aria-hidden="true"></div>
@@ -190,7 +222,7 @@
     </div>
   </main>
 
-  <script type="module" src="/js/guard.js?v=20261228m"></script>
-  <script type="module" src="/js/player.js?v=20261228m"></script>
+  <script type="module" src="/js/guard.js?v=20261228n"></script>
+  <script type="module" src="/js/player.js?v=20261228n"></script>
 </body>
 </html>

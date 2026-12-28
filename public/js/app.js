@@ -122,10 +122,11 @@ function saveMyList() {
   localStorage.setItem('nm_mylist', JSON.stringify([...state.myList]));
 }
 
-function toggleMyList(id) {
+function toggleMyList(id, meta = {}) {
   const key = String(id);
-  if (state.myList.has(key)) state.myList.delete(key);
-  else state.myList.add(key);
+  const adding = !state.myList.has(key);
+  if (adding) state.myList.add(key);
+  else state.myList.delete(key);
   saveMyList();
   document.querySelectorAll(`[data-watchlist-id="${CSS.escape(key)}"]`).forEach((btn) => {
     const saved = state.myList.has(key);
@@ -135,7 +136,48 @@ function toggleMyList(id) {
   });
   updateWatchlistButton();
   if (state.filter === 'mylist') renderRows();
+  if (typeof window.__kvSyncMyList === 'function') {
+    window.__kvSyncMyList({
+      id: key,
+      title: meta.title || (state.activeTitle?.id === key ? state.activeTitle.title : ''),
+      poster: meta.poster || '',
+      type: meta.type || (state.activeTitle?.id === key ? state.activeTitle.type : 'm'),
+      action: adding ? 'add' : 'remove'
+    });
+  }
 }
+
+function removeFromContinueWatching(id) {
+  const key = String(id);
+  try {
+    const raw = JSON.parse(localStorage.getItem('kv_history') || '[]');
+    const next = Array.isArray(raw) ? raw.filter((x) => x && String(x.id) !== key) : [];
+    localStorage.setItem('kv_history', JSON.stringify(next));
+  } catch { /* ignore */ }
+  if (typeof window.__kvRemoveHistory === 'function') {
+    window.__kvRemoveHistory(key);
+  }
+  renderRows();
+}
+
+window.__kvCardActions = {
+  hasInMyList: (id) => state.myList.has(String(id)),
+  toggleMyList: (id, meta) => toggleMyList(id, meta),
+  playById: (id) => openPlayer(id),
+  openInfo: (id, el) => openTitleModal(id, el),
+  removeFromContinue: (id) => removeFromContinueWatching(id),
+  applyUserData: (user) => {
+    if (user && Array.isArray(user.myList)) {
+      state.myList = new Set(user.myList.map((x) => String(typeof x === 'string' ? x : x.id)));
+      saveMyList();
+    } else if (user === null) {
+      state.myList = new Set();
+      saveMyList();
+    }
+    updateWatchlistButton();
+    if (state.catalog) renderRows();
+  }
+};
 
 window.addEventListener('pageshow', () => {
   document.body.classList.remove('page-leaving');
@@ -404,6 +446,10 @@ function createCard(item, opts = {}) {
   const card = document.createElement('div');
   card.className = 'title-card';
   card.dataset.post = item.id;
+  if (item.title) card.dataset.title = item.title;
+  if (item.type) card.dataset.type = item.type;
+  if (item.poster) card.dataset.poster = item.poster;
+  if (opts.isContinueRow) card.dataset.continue = '1';
 
   const media = document.createElement('div');
   media.className = 'card-media';
@@ -559,7 +605,8 @@ function renderRows() {
       const card = createCard(item, {
         isTop10: isTop10Row,
         showNMark: isOriginalRow && idx % 2 === 0,
-        progressPct
+        progressPct,
+        isContinueRow
       });
       if (isTop10Row && idx < 10) {
         const wrapper = document.createElement('div');

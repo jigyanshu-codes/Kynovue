@@ -72,15 +72,24 @@
       if (pmSub) pmSub.textContent = `${(currentUser.myList || []).length} saved • ${(currentUser.watchHistory || []).length} watched`;
       if (pmEmail) pmEmail.textContent = currentUser.email || '';
       if (signOutBtn) signOutBtn.classList.remove('hide');
-      // Hydrate localStorage so existing app UI stays synced seamlessly
+      // Hydrate localStorage per account so every user sees ONLY their own data
       try {
-        if (Array.isArray(currentUser.myList) && currentUser.myList.length) {
-          localStorage.setItem('kv_mylist', JSON.stringify(currentUser.myList));
-        }
-        if (currentUser.audioPref !== undefined) {
-          localStorage.setItem('kv_audio_pref', currentUser.audioPref);
-        }
+        const listIds = Array.isArray(currentUser.myList)
+          ? currentUser.myList.map((x) => String(typeof x === 'string' ? x : x.id)).filter(Boolean)
+          : [];
+        localStorage.setItem('nm_mylist', JSON.stringify(listIds));
+        localStorage.setItem('kv_mylist', JSON.stringify(currentUser.myList || []));
+        const hist = Array.isArray(currentUser.watchHistory)
+          ? currentUser.watchHistory.map((h) => ({
+              ...h,
+              poster: h.poster || h.backdrop || `/api/poster/${encodeURIComponent(h.id)}.svg`,
+              progressPct: h.duration > 0 ? Math.min(98, Math.max(4, Math.round((h.position / h.duration) * 100))) : 10
+            }))
+          : [];
+        localStorage.setItem('kv_history', JSON.stringify(hist));
+        localStorage.setItem('kv_audio_pref', currentUser.audioPref || '');
       } catch { /* ignore */ }
+      if (window.__kvCardActions?.applyUserData) window.__kvCardActions.applyUserData(currentUser);
     } else {
       if (avatarEl) avatarEl.innerHTML = origAvatarHtml;
       if (avatarSection) avatarSection.classList.add('hide');
@@ -146,7 +155,13 @@
 
   signOutBtn?.addEventListener('click', async () => {
     await api('/api/auth/logout', {}).catch(() => {});
+    try {
+      localStorage.removeItem('nm_mylist');
+      localStorage.removeItem('kv_mylist');
+      localStorage.removeItem('kv_history');
+    } catch { /* ignore */ }
     applyUser(null);
+    if (window.__kvCardActions?.applyUserData) window.__kvCardActions.applyUserData(null);
     document.getElementById('profileMenu')?.classList.add('hide');
   });
 
@@ -173,7 +188,10 @@
     if (currentUser && q) api('/api/user/search-history', { query: q }).catch(() => {});
   };
   window.__kvSyncMyList = (item) => {
-    if (currentUser && item?.id) api('/api/user/mylist', { item }).catch(() => {});
+    if (currentUser && item?.id) api('/api/user/mylist', { item, action: item.action }).catch(() => {});
+  };
+  window.__kvRemoveHistory = (id) => {
+    if (currentUser && id) api('/api/user/history', { action: 'remove', id }).catch(() => {});
   };
   window.__kvSyncAudio = (audioPref) => {
     if (currentUser) api('/api/user/profile', { audioPref }).catch(() => {});

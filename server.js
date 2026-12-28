@@ -2195,6 +2195,12 @@ app.post('/api/user/history', async (req, res) => {
     await userStore.saveUser(u);
     return res.json({ watchHistory: [] });
   }
+  if (req.body?.action === 'remove' && req.body?.id) {
+    const rid = String(req.body.id);
+    u.watchHistory = (Array.isArray(u.watchHistory) ? u.watchHistory : []).filter((x) => String(x.id) !== rid);
+    await userStore.saveUser(u);
+    return res.json({ watchHistory: u.watchHistory });
+  }
   const entry = req.body?.entry;
   if (!entry || !entry.id) return res.status(400).json({ error: 'Missing entry' });
   const id = String(entry.id);

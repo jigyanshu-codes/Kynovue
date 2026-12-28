@@ -102,9 +102,30 @@
     } else {
       const card = e.target && e.target.closest ? e.target.closest('.title-card, .rank-card, .related-card') : null;
       if (card) {
-        const titleEl = card.querySelector('.card-title, .rank-title, h4');
-        const label = titleEl && titleEl.textContent ? `Open "${titleEl.textContent.trim().slice(0, 26)}"` : 'Open Title';
-        addItem(menu, label, '', () => card.click());
+        const cardId = card.dataset?.post || '';
+        const titleEl = card.querySelector('.title-card-name, .card-title, .rank-title, h4');
+        const rawTitle = (card.dataset?.title || (titleEl && titleEl.textContent) || '').trim();
+        const shortTitle = rawTitle ? rawTitle.slice(0, 26) : '';
+        const isContinue = card.dataset?.continue === '1';
+        const actions = window.__kvCardActions;
+
+        if (cardId && actions) {
+          addItem(menu, shortTitle ? `Play "${shortTitle}"` : 'Play Title', '', () => actions.playById(cardId));
+          addItem(menu, 'More Info', '', () => actions.openInfo(cardId, card));
+          const inList = actions.hasInMyList(cardId);
+          addItem(menu, inList ? 'Remove from My List' : 'Add to My List', '', () => {
+            actions.toggleMyList(cardId, {
+              title: rawTitle,
+              poster: card.dataset?.poster || '',
+              type: card.dataset?.type || 'm'
+            });
+          });
+          if (isContinue) {
+            addItem(menu, 'Remove from Continue Watching', '', () => actions.removeFromContinue(cardId));
+          }
+        } else {
+          addItem(menu, shortTitle ? `Open "${shortTitle}"` : 'Open Title', '', () => card.click());
+        }
         addSep(menu);
       }
 

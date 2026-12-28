@@ -74,7 +74,7 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: https:; connect-src 'self' https:; font-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+    "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: https:; connect-src 'self' https:; font-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
   );
   next();
 });
@@ -182,8 +182,25 @@ function apiGuard(req, res, next) {
 }
 
 const SEND_FILE_OPTS = { dotfiles: 'allow' };
-app.use('/vendor/hls.min.js', express.static(path.join(__dirname, 'node_modules/hls.js/dist/hls.min.js'), SEND_FILE_OPTS));
-app.use(express.static(STATIC_DIR, { index: false, dotfiles: 'allow' }));
+app.use('/vendor/hls.min.js', express.static(path.join(__dirname, 'node_modules/hls.js/dist/hls.min.js'), {
+  dotfiles: 'allow',
+  maxAge: '30d',
+  immutable: true
+}));
+app.use(express.static(STATIC_DIR, {
+  index: false,
+  dotfiles: 'allow',
+  etag: true,
+  setHeaders(res, filePath) {
+    if (/\.(woff2?|ttf|otf|png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (/\.(css|js)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    } else {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 // Cache titles discovered via live search so modals & player show real names
 const knownTitles = new Map();

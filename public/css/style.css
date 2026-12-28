@@ -3155,11 +3155,11 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   .pinning-header {
     height: auto !important;
     min-height: 0 !important;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 8px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 20px 10px !important;
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 8px 10px !important;
+    gap: 10px 12px !important;
     background: #09090b !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
   }
@@ -3250,7 +3250,7 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
-    padding: 0 16px !important;
+    padding: 0 20px !important;
     box-sizing: border-box !important;
   }
   .billboard-logo { max-width: min(230px, 72%) !important; max-height: 82px !important; margin-bottom: 10px !important; }
@@ -3292,12 +3292,12 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)) !important;
   }
   .lolomo-row { margin-bottom: 24px !important; }
-  .row-header-row { margin: 0 16px 8px !important; }
+  .row-header-row { margin: 0 20px 10px !important; }
   .row-header-title { font-size: 17px !important; }
   .row-explore { opacity: 1 !important; transform: none !important; font-size: 12.5px !important; }
   .slider-content {
-    gap: 10px !important;
-    padding: 6px 16px 12px !important;
+    gap: 12px !important;
+    padding: 6px 20px 14px !important;
     margin: 0 !important;
     -webkit-overflow-scrolling: touch !important;
     scroll-snap-type: none !important;
@@ -3346,9 +3346,9 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     right: 12px !important;
   }
   .modal-hero { min-height: 240px !important; }
-  .modal-hero-inner { padding: 0 16px 18px !important; }
+  .modal-hero-inner { padding: 0 20px 20px !important; }
   .modal-grid { grid-template-columns: 1fr !important; gap: 14px !important; }
-  .modal-body { padding: 14px 16px 24px !important; }
+  .modal-body { padding: 16px 20px 28px !important; }
   .episode-item {
     grid-template-columns: 22px 100px 1fr !important;
     gap: 10px !important;

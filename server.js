@@ -1609,6 +1609,13 @@ function rewriteM3u8Manifest(text, baseUrl, req) {
     .join('\n');
 }
 
+async function fetchWithOptionalWarp(url, opts = {}, useWarp = false) {
+  if (useWarp && proxyDispatcher && proxyFetch) {
+    return proxyFetch(url, { ...opts, dispatcher: proxyDispatcher });
+  }
+  return fetch(url, opts);
+}
+
 async function isCinemaStreamPlayable(id, entry, activePlayerBase) {
   const firstSrc = Array.isArray(entry?.sources) ? entry.sources[0]?.file : '';
   if (!firstSrc || !firstSrc.startsWith('/hls/')) return true;
@@ -1623,18 +1630,20 @@ async function isCinemaStreamPlayable(id, entry, activePlayerBase) {
       .find((l) => l && !l.startsWith('#'));
     if (!vidLine) return false;
     const vidUrl = new URL(vidLine, masterUrl).toString();
-    const probe = await fetch(vidUrl, {
+    const probeOpts = {
       method: 'GET',
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(4500),
       headers: { 'User-Agent': UPSTREAM_UA, Referer: `${activePlayerBase}/`, Origin: activePlayerBase }
-    });
-    // Only downgrade to fallback when the upstream CDN explicitly reports missing/dead (404/410/403).
+    };
+    let probe = await fetchWithOptionalWarp(vidUrl, probeOpts, false);
+    if ((probe.status === 404 || probe.status === 403 || probe.status === 410) && proxyDispatcher) {
+      probe = await fetchWithOptionalWarp(vidUrl, probeOpts, true);
+    }
     if (probe.status === 404 || probe.status === 410 || probe.status === 403) {
       return false;
     }
     return probe.ok;
   } catch {
-    // Don't downgrade on transient timeout — only on explicit dead CDN response.
     return true;
   }
 }
@@ -1774,12 +1783,27 @@ app.get('/api/hls-proxy', async (req, res) => {
   }
   try {
     const primaryHeaders = { 'User-Agent': UPSTREAM_UA, ...upstreamHeadersForUrl(target) };
-    let r = await fetch(target, { signal: AbortSignal.timeout(12000), headers: primaryHeaders });
+    let r = await fetchWithOptionalWarp(target, { signal: AbortSignal.timeout(12000), headers: primaryHeaders }, false);
     if ((r.status === 403 || r.status === 404) && !/net90\.cc/i.test(primaryHeaders.Referer || '')) {
-      r = await fetch(target, {
-        signal: AbortSignal.timeout(12000),
-        headers: { 'User-Agent': UPSTREAM_UA, Referer: 'https://net90.cc/', Origin: 'https://net90.cc' }
-      });
+      r = await fetchWithOptionalWarp(
+        target,
+        {
+          signal: AbortSignal.timeout(12000),
+          headers: { 'User-Agent': UPSTREAM_UA, Referer: 'https://net90.cc/', Origin: 'https://net90.cc' }
+        },
+        false
+      );
+    }
+    // Many makhi*.top playlists bind ?in= to the WARP egress IP that requested /playlist.php
+    if ((r.status === 403 || r.status === 404) && proxyDispatcher) {
+      r = await fetchWithOptionalWarp(
+        target,
+        {
+          signal: AbortSignal.timeout(12000),
+          headers: { 'User-Agent': UPSTREAM_UA, Referer: 'https://net90.cc/', Origin: 'https://net90.cc' }
+        },
+        true
+      );
     }
     if (!r.ok) return res.status(r.status).send('#EXTM3U\n');
     const text = await r.text();

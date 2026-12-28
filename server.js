@@ -1609,6 +1609,36 @@ function rewriteM3u8Manifest(text, baseUrl, req) {
     .join('\n');
 }
 
+async function isCinemaStreamPlayable(id, entry, activePlayerBase) {
+  const firstSrc = Array.isArray(entry?.sources) ? entry.sources[0]?.file : '';
+  if (!firstSrc || !firstSrc.startsWith('/hls/')) return true;
+  try {
+    const masterUrl = `${activePlayerBase}${firstSrc}`;
+    const { text: master } = await fetchUpstream(masterUrl, {
+      headers: { Referer: `${activePlayerBase}/play.php?id=${encodeURIComponent(id)}` }
+    });
+    const vidLine = master
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith('#'));
+    if (!vidLine) return false;
+    const vidUrl = new URL(vidLine, masterUrl).toString();
+    const probe = await fetch(vidUrl, {
+      method: 'GET',
+      signal: AbortSignal.timeout(3500),
+      headers: { 'User-Agent': UPSTREAM_UA, Referer: `${activePlayerBase}/`, Origin: activePlayerBase }
+    });
+    // Only downgrade to fallback when the upstream CDN explicitly reports missing/dead (404/410/403).
+    if (probe.status === 404 || probe.status === 410 || probe.status === 403) {
+      return false;
+    }
+    return probe.ok;
+  } catch {
+    // Don't downgrade on transient timeout — only on explicit dead CDN response.
+    return true;
+  }
+}
+
 // ─── Playlist (primary net52.cc + universal fallback engine) ───────────────
 app.get('/api/playlist', async (req, res) => {
   const id = String(req.query.id || '');
@@ -1622,6 +1652,7 @@ app.get('/api/playlist', async (req, res) => {
   const hintEp = Number(req.query.e) || 1;
   if (!id) return res.status(400).json({ error: 'Missing id' });
 
+  let cinemaVariantDead = false;
   if (h && h !== 'fallback' && mode !== 'fallback') {
     const activePlayerBase = resolvePlayerOrigin(req.query.playerBase || '');
     try {
@@ -1631,15 +1662,23 @@ app.get('/api/playlist', async (req, res) => {
       );
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed) && parsed[0]) {
-        return res.json([rewritePlaylistEntry(id, parsed[0], req)]);
+        const playable = await isCinemaStreamPlayable(id, parsed[0], activePlayerBase);
+        if (playable) {
+          return res.json([rewritePlaylistEntry(id, parsed[0], req)]);
+        }
+        cinemaVariantDead = true;
+        console.log(`[playlist] Cinema CDN returned dead variant for ${id} (${t}) — switching to fallback.`);
       }
     } catch { /* fall through */ }
   }
 
-  if (mode !== 'fallback') {
+  if (mode !== 'fallback' && !cinemaVariantDead) {
     const cached = catalog.getPlaylist(id);
     if (cached && cached[0] && Array.isArray(cached[0].sources) && cached[0].sources.length > 0) {
-      return res.json([rewritePlaylistEntry(id, cached[0], req)]);
+      const playable = await isCinemaStreamPlayable(id, cached[0], PLAYER_URL);
+      if (playable) {
+        return res.json([rewritePlaylistEntry(id, cached[0], req)]);
+      }
     }
   }
 

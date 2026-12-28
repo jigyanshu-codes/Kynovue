@@ -2723,36 +2723,44 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 .nf-watch-credits-btn {
-  height: 48px;
-  padding: 0 24px;
+  width: 161px;
+  height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
-  background: rgba(98, 98, 102, 0.88);
+  background: #545454;
   color: #ffffff;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: background-color 0.14s ease, transform 0.12s ease;
 }
 
 .nf-watch-credits-btn:hover {
-  background: rgba(122, 122, 126, 0.96);
+  background: #686868;
   transform: scale(1.02);
 }
 
 .nf-next-ep-btn {
   position: relative;
   overflow: hidden;
-  height: 48px;
-  padding: 0 26px;
+  width: 171px;
+  height: 44px;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
-  background: #b8b8b8;
+  border-radius: 3.5px;
+  background: #b6b6b6;
   color: #000000;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: transform 0.12s ease;
 }

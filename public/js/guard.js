@@ -15,9 +15,155 @@
 
   const isEditable = (el) => el && /INPUT|TEXTAREA|SELECT/.test(el.tagName);
 
+  // Custom Kynovue right-click context menu (replaces native browser menu)
+  let ctxMenu = null;
+
+  function closeCtxMenu() {
+    if (!ctxMenu) return;
+    ctxMenu.classList.remove('is-open');
+    ctxMenu.style.display = 'none';
+  }
+
+  function ensureCtxMenu() {
+    if (ctxMenu) return ctxMenu;
+    ctxMenu = document.createElement('div');
+    ctxMenu.id = 'kvContextMenu';
+    ctxMenu.className = 'kv-ctx-menu';
+    ctxMenu.setAttribute('role', 'menu');
+    ctxMenu.style.display = 'none';
+    document.body.appendChild(ctxMenu);
+    return ctxMenu;
+  }
+
+  function addItem(menu, label, shortcut, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kv-ctx-item';
+    btn.setAttribute('role', 'menuitem');
+    const text = document.createElement('span');
+    text.textContent = label;
+    btn.appendChild(text);
+    if (shortcut) {
+      const kbd = document.createElement('span');
+      kbd.className = 'kv-ctx-kbd';
+      kbd.textContent = shortcut;
+      btn.appendChild(kbd);
+    }
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeCtxMenu();
+      onClick();
+    });
+    menu.appendChild(btn);
+  }
+
+  function addSep(menu) {
+    const sep = document.createElement('div');
+    sep.className = 'kv-ctx-sep';
+    menu.appendChild(sep);
+  }
+
+  function openCtxMenu(e) {
+    const menu = ensureCtxMenu();
+    menu.innerHTML = '';
+
+    const brand = document.createElement('div');
+    brand.className = 'kv-ctx-header';
+    brand.innerHTML = '<span class="kv-ctx-k">K</span><span>Kynovue</span>';
+    menu.appendChild(brand);
+    addSep(menu);
+
+    const video = document.getElementById('videoElement');
+    if (video) {
+      addItem(menu, video.paused ? 'Play' : 'Pause', 'Space', () => {
+        if (video.paused) video.play().catch(() => {});
+        else video.pause();
+      });
+      addItem(menu, video.muted ? 'Unmute' : 'Mute', 'M', () => {
+        video.muted = !video.muted;
+      });
+      addItem(menu, document.fullscreenElement ? 'Exit Fullscreen' : 'Fullscreen', 'F', () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else (document.getElementById('playerShell') || document.documentElement).requestFullscreen?.().catch(() => {});
+      });
+      if (document.pictureInPictureEnabled) {
+        addItem(menu, document.pictureInPictureElement ? 'Exit PiP' : 'Picture in Picture', 'P', () => {
+          if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+          else video.requestPictureInPicture?.().catch(() => {});
+        });
+      }
+      addSep(menu);
+      addItem(menu, 'Back to Browse', 'Esc', () => {
+        const back = document.getElementById('playerBackBtn');
+        if (back) back.click();
+        else window.location.href = '/';
+      });
+      addItem(menu, 'Reload Stream', '⌘R', () => window.location.reload());
+    } else {
+      const card = e.target && e.target.closest ? e.target.closest('.title-card, .rank-card, .related-card') : null;
+      if (card) {
+        const titleEl = card.querySelector('.card-title, .rank-title, h4');
+        const label = titleEl && titleEl.textContent ? `Open "${titleEl.textContent.trim().slice(0, 26)}"` : 'Open Title';
+        addItem(menu, label, '', () => card.click());
+        addSep(menu);
+      }
+
+      addItem(menu, 'Home', '', () => {
+        const tab = document.querySelector('.navigation-tab[data-filter="all"]');
+        if (tab) tab.click();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      addItem(menu, 'Search', '/', () => {
+        const toggle = document.getElementById('searchToggle');
+        const input = document.getElementById('searchInput');
+        if (toggle && input && document.activeElement !== input) toggle.click();
+        setTimeout(() => input && input.focus(), 40);
+      });
+      addItem(menu, 'My Kynovue', '', () => {
+        const tab = document.querySelector('.navigation-tab[data-filter="mylist"]');
+        if (tab) tab.click();
+      });
+      addItem(menu, 'Play Something', '', () => {
+        const btn = document.getElementById('openLuckyBtn');
+        if (btn) btn.click();
+      });
+      addSep(menu);
+      addItem(menu, 'Copy Site Link', '', () => {
+        navigator.clipboard?.writeText(window.location.origin).catch(() => {});
+      });
+      addItem(menu, 'Reload', '⌘R', () => window.location.reload());
+    }
+
+    menu.style.display = 'block';
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    const rect = menu.getBoundingClientRect();
+    const pad = 10;
+    const x = Math.min(Math.max(pad, e.clientX), window.innerWidth - rect.width - pad);
+    const y = Math.min(Math.max(pad, e.clientY), window.innerHeight - rect.height - pad);
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    menu.classList.add('is-open');
+  }
+
   document.addEventListener('contextmenu', (e) => {
-    if (!isEditable(e.target)) e.preventDefault();
+    if (isEditable(e.target)) {
+      closeCtxMenu();
+      return;
+    }
+    e.preventDefault();
+    openCtxMenu(e);
   });
+
+  document.addEventListener('click', (e) => {
+    if (ctxMenu && !ctxMenu.contains(e.target)) closeCtxMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeCtxMenu();
+  });
+  window.addEventListener('scroll', closeCtxMenu, { passive: true });
+  window.addEventListener('resize', closeCtxMenu, { passive: true });
+  window.addEventListener('blur', closeCtxMenu);
 
   document.addEventListener('dragstart', (e) => {
     if (e.target && (e.target.tagName === 'IMG' || e.target.tagName === 'VIDEO')) {

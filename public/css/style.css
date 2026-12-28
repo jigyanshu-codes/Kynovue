@@ -3442,6 +3442,93 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   font-size: 15px;
 }
 
+/* ── Custom Kynovue Right-Click Context Menu ────────────────────────────── */
+.kv-ctx-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
+  color: #f4f4f5;
+  font-family: inherit;
+  user-select: none;
+  opacity: 0;
+  transform: scale(0.96);
+  transform-origin: top left;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.kv-ctx-menu.is-open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.kv-ctx-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.kv-ctx-k {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: #e50914;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.kv-ctx-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 5px 4px;
+}
+
+.kv-ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e5e5e5;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.kv-ctx-item:hover,
+.kv-ctx-item:focus-visible {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  outline: none;
+}
+
+.kv-ctx-kbd {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
 .kv-auth-backdrop {
   position: fixed;
   inset: 0;

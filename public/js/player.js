@@ -1,13 +1,13 @@
 import { api } from './api.js';
 
 const PLAYER_ICONS = {
-  play: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M5 3.868a1 1 0 0 1 1.504-.864l14 8.132a1 1 0 0 1 0 1.728l-14 8.132A1 1 0 0 1 5 20.132V3.868z"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/></svg>',
-  volHigh: '<svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M11 4.2a.8.8 0 0 1 1.32.61v14.38a.8.8 0 0 1-1.32.61L6.1 15.8H3a1 1 0 0 1-1-1V9.2a1 1 0 0 1 1-1h3.1L11 4.2z"/><path d="M15.6 8.3a1 1 0 0 1 1.4 0 5.3 5.3 0 0 1 0 7.4 1 1 0 0 1-1.4-1.4 3.3 3.3 0 0 0 0-4.6 1 1 0 0 1 0-1.4zm3.1-3.1a1 1 0 0 1 1.4 0 9.6 9.6 0 0 1 0 13.6 1 1 0 1 1-1.4-1.4 7.6 7.6 0 0 0 0-10.8 1 1 0 0 1 0-1.4z"/></svg>',
-  volMuted: '<svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M11 4.2a.8.8 0 0 1 1.32.61v14.38a.8.8 0 0 1-1.32.61L6.1 15.8H3a1 1 0 0 1-1-1V9.2a1 1 0 0 1 1-1h3.1L11 4.2z"/><path d="M16.2 9.2a1 1 0 0 1 1.4 0L19 10.6l1.4-1.4a1 1 0 1 1 1.4 1.4L20.4 12l1.4 1.4a1 1 0 0 1-1.4 1.4L19 13.4l-1.4 1.4a1 1 0 0 1-1.4-1.4l1.4-1.4-1.4-1.4a1 1 0 0 1 0-1.4z"/></svg>',
-  fsEnter: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>',
-  fsExit: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>',
-  check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>'
+  play: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><polygon points="5,3 20,12 5,21"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18"/><rect x="14" y="3" width="5" height="18"/></svg>',
+  volHigh: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><path d="M14.5 9.2a4.2 4.2 0 0 1 0 5.6"/><path d="M17.2 6.8a7.4 7.4 0 0 1 0 10.4"/><path d="M19.9 4.5a10.6 10.6 0 0 1 0 15"/></svg>',
+  volMuted: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>',
+  fsEnter: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>',
+  fsExit: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>'
 };
 
 const els = {

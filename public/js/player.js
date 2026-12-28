@@ -727,14 +727,25 @@ function renderPlayerEpisodes(episodes) {
   if (!els.playerEpisodesList) return;
   els.playerEpisodesList.innerHTML = '';
   for (const ep of episodes || []) {
+    const isActive = String(ep.id) === String(currentVideoId);
+    const savedPos = Number(localStorage.getItem(`kv_pos_${ep.id}`)) || 0;
+    const progPct = isActive ? 35 : (savedPos > 10 ? 60 : 0);
+    const thumbSrc = ep.img || ep.thumb || `https://imgcdn.kim/poster/341/${encodeURIComponent(ep.id)}.jpg`;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `nf-ep-row${String(ep.id) === String(currentVideoId) ? ' active' : ''}`;
+    btn.className = `nf-ep-row${isActive ? ' active' : ''}`;
     btn.innerHTML = `
-      <span class="nf-ep-num">${ep.ep || '•'}</span>
-      <div class="nf-ep-info">
-        <div class="nf-ep-name">${ep.t || `Episode ${ep.ep}`}</div>
-        <div class="nf-ep-dur">${ep.time || ''}</div>
+      <div class="nf-ep-top">
+        <span class="nf-ep-num">${ep.ep || '•'}</span>
+        <span class="nf-ep-name">${ep.t || `Episode ${ep.ep}`}</span>
+        <span class="nf-ep-prog-track"><span class="nf-ep-prog-fill" style="width:${progPct}%"></span></span>
+      </div>
+      <div class="nf-ep-detail">
+        <img class="nf-ep-thumb" src="${thumbSrc}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">
+        <div class="nf-ep-copy">
+          <div class="nf-ep-desc">${ep.desc || ep.ep_desc || ep.summary || 'Watch this episode now.'}</div>
+          <div class="nf-ep-dur">${ep.time || ''}</div>
+        </div>
       </div>
     `;
     btn.onclick = () => {

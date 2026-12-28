@@ -8,7 +8,7 @@ const ICONS = {
   chevronDown: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M2 7L12 17L22 7" stroke-width="2"/></svg>',
   chevronLeft: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M17 2L7 12L17 22" stroke-width="2"/></svg>',
   chevronRight: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M7 2L17 12L7 22" stroke-width="2"/></svg>',
-  nMark: '<svg class="card-n-mark" viewBox="0 0 24 36" aria-hidden="true"><path d="M2 34V2h5.2l9.6 19.8V2H22v32h-5.2L7.2 14.2V34H2z" fill="#e50914"/></svg>'
+  nMark: '<img src="/img/logo.svg" class="card-n-mark" alt="">'
 };
 
 let FEATURED_ROTATION = [];

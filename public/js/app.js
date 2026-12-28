@@ -1495,8 +1495,7 @@ async function init() {
     const catalog = await api.getHome();
     state.catalog = catalog;
     if (els.profileStatusText) {
-      const totalItems = (catalog.rows || []).reduce((n, r) => n + (r.items?.length || 0), 0);
-      els.profileStatusText.textContent = `${totalItems} titles ready`;
+      els.profileStatusText.textContent = window.__kvUser ? 'Account synced' : 'Online';
     }
 
     // Preload hero artwork + first 2 visible rows before revealing the stage

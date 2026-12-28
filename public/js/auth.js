@@ -72,6 +72,8 @@
       if (pmSub) pmSub.textContent = `${(currentUser.myList || []).length} saved • ${(currentUser.watchHistory || []).length} watched`;
       if (pmEmail) pmEmail.textContent = currentUser.email || '';
       if (signOutBtn) signOutBtn.classList.remove('hide');
+      const statusEl = document.getElementById('profileStatusText');
+      if (statusEl) statusEl.textContent = 'Account synced';
       // Hydrate localStorage per account so every user sees ONLY their own data
       try {
         const listIds = Array.isArray(currentUser.myList)
@@ -97,6 +99,8 @@
       if (pmTitle) pmTitle.textContent = 'Sign In / Sign Up';
       if (pmSub) pmSub.textContent = 'Sync Watch History, My List & Searches';
       if (signOutBtn) signOutBtn.classList.add('hide');
+      const statusEl = document.getElementById('profileStatusText');
+      if (statusEl) statusEl.textContent = 'Online';
     }
   }
 

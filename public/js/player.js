@@ -1,13 +1,15 @@
 import { api } from './api.js';
 
 const PLAYER_ICONS = {
-  play: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4 2Q4 1 5 1.6L22 11.3Q23 12 22 12.7L5 22.4Q4 23 4 22Z"/></svg>',
-  pause: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18"/><rect x="14" y="3" width="5" height="18"/></svg>',
-  volHigh: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 9h4l5-5v16l-5-5H2Z M14 9q3 3 0 6 M17 6q5 6 0 12 M20 3q7 9 0 18"/></svg>',
-  volMuted: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 9h4l5-5v16l-5-5H2Z M16 9l6 6 M22 9l-6 6"/></svg>',
-  fsEnter: '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8V4h6m8 0h6v4M2 16v4h6m8 0h6v-4"/></svg>',
-  fsExit: '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 4v4H2m14-4v4h6M8 20v-4H2m14 4v-4h6"/></svg>',
-  check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>'
+  play: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M4 2.6Q4 .85 5.55 1.75L22.1 11.13Q23.65 12 22.1 12.87L5.55 22.25Q4 23.15 4 21.4Z" fill="currentColor" stroke="none"/></svg>',
+  pause: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M5 2H10V22H5ZM14 2H19V22H14Z" fill="currentColor" stroke="none"/></svg>',
+  volHigh: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1.25 9H6L13 4V20L6 15H1.25ZM16 9Q17.6 12 16 15M18.65 6.8Q21.35 12 18.65 17.2M21 4.5Q25 12 21 19.5" stroke-width="1.8"/></svg>',
+  volMed: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><g transform="translate(1.5 0)"><path d="M1.25 9H6L13 4V20L6 15H1.25ZM16 9Q17.6 12 16 15M18.65 6.8Q21.35 12 18.65 17.2" stroke-width="1.8"/></g></svg>',
+  volLow: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><g transform="translate(3 0)"><path d="M1.25 9H6L13 4V20L6 15H1.25ZM16 9Q17.6 12 16 15" stroke-width="1.8"/></g></svg>',
+  volMuted: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1 9H5L11 5V19L5 15H1ZM15 8L23 16M23 8L15 16" stroke-width="1.9"/></svg>',
+  fsEnter: '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1.5 9V4H8M16 4H22.5V9M1.5 15V20H8M16 20H22.5V15" stroke-width="2"/></svg>',
+  fsExit: '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1 9H8V3M16 3V9H23M1 15H8V21M16 21V15H23" stroke-width="2"/></svg>',
+  check: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>'
 };
 
 const els = {
@@ -204,7 +206,15 @@ function resetIdleTimer() {
 }
 
 function updateMuteUi() {
-  els.muteBtn.innerHTML = els.video.muted ? PLAYER_ICONS.volMuted : PLAYER_ICONS.volHigh;
+  if (els.video.muted || els.video.volume === 0) {
+    els.muteBtn.innerHTML = PLAYER_ICONS.volMuted;
+  } else if (els.video.volume < 0.35) {
+    els.muteBtn.innerHTML = PLAYER_ICONS.volLow;
+  } else if (els.video.volume < 0.7) {
+    els.muteBtn.innerHTML = PLAYER_ICONS.volMed;
+  } else {
+    els.muteBtn.innerHTML = PLAYER_ICONS.volHigh;
+  }
 }
 
 function renderSpeedMenu() {

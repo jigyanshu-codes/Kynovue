@@ -11,18 +11,33 @@ const ICONS = {
   nMark: '<svg class="card-n-mark" viewBox="0 0 24 36" aria-hidden="true"><path d="M2 34V2h5.2l9.6 19.8V2H22v32h-5.2L7.2 14.2V34H2z" fill="#e50914"/></svg>'
 };
 
-const FEATURED_ROTATION = [
-  '81040344', // Squid Game
-  '82647423', // Spider-Man: Brand New Day
-  '82131939', // Mahavatar Narsimha
-  '81767887', // Godzilla x Kong: The New Empire
-  '81231974', // Wednesday
-  '81726031', // Kalki 2898 AD
-  '80057281', // Stranger Things
-  '81436990', // Animal
-  '70143836', // Breaking Bad
-  '80233862'  // The Nun
-];
+let FEATURED_ROTATION = [];
+
+function buildDynamicFeaturedRotation(catalog) {
+  const rows = (catalog?.rows || []).filter((r) => !/^continue watching/i.test(r.title || ''));
+  const priorityRows = rows.filter((r) => /top 10|trending|popular|new on|only on|blockbuster/i.test(r.title || ''));
+  const sourceRows = priorityRows.length ? [...priorityRows, ...rows] : rows;
+
+  const seen = new Set();
+  const pool = [];
+  for (const r of sourceRows) {
+    for (const item of r.items || []) {
+      const id = String(item?.id || '');
+      if (!id || id.startsWith('tmdb-') || seen.has(id)) continue;
+      seen.add(id);
+      pool.push(id);
+      if (pool.length >= 28) break;
+    }
+    if (pool.length >= 28) break;
+  }
+
+  // Fisher-Yates shuffle so hero spotlight is genuinely fresh & dynamic every load
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 10);
+}
 
 const state = {
   catalog: null,
@@ -1522,17 +1537,47 @@ async function init() {
       els.profileStatusText.textContent = window.__kvUser ? 'Account synced' : 'Online';
     }
 
-    // Preload hero artwork + first 2 visible rows before revealing the stage
-    const feat = catalog.featured;
+    // Build real dynamic hero rotation directly from live catalog rows (no hardcoded list!)
+    FEATURED_ROTATION = buildDynamicFeaturedRotation(catalog);
+    if (!FEATURED_ROTATION.length && catalog.featured?.id) {
+      FEATURED_ROTATION = [String(catalog.featured.id)];
+    }
+
+    // Fetch full real metadata for the opening slide so description/runtime/genres are never missing
+    const firstId = FEATURED_ROTATION[0];
+    let openingHero = catalog.featured;
+    if (firstId) {
+      try {
+        const d = await api.getTitle(firstId);
+        state.featuredCache.set(firstId, d);
+        openingHero = {
+          id: firstId,
+          playId: d.type === 't' && d.episodes?.[0]?.id ? d.episodes[0].id : firstId,
+          title: d.title,
+          year: d.year,
+          runtime: d.runtime || (d.season?.length ? `${d.season.length} Season${d.season.length > 1 ? 's' : ''}` : ''),
+          genre: d.genre,
+          desc: d.desc,
+          ua: d.ua,
+          type: d.type,
+          cleanBackdrop: d.cleanBackdrop,
+          backdrop: d.backdrop,
+          poster: d.poster,
+          logo: d.logo
+        };
+      } catch { /* fallback to catalog.featured */ }
+    }
+
     const urlsToPreload = [
-      feat?.cleanBackdrop || feat?.backdrop || feat?.poster,
-      feat?.logo,
+      openingHero?.cleanBackdrop || openingHero?.backdrop || openingHero?.poster,
+      openingHero?.logo,
       ...(catalog.rows || []).slice(0, 2).flatMap((r) => (r.items || []).slice(0, 7).map((i) => i.poster))
     ].filter(Boolean);
 
     await Promise.allSettled(urlsToPreload.map((u) => preloadImg(u, 3000)));
 
-    renderBillboard(catalog.featured);
+    state.featuredIdx = 0;
+    renderBillboard(openingHero);
     updateGenreBar();
     renderRows();
     els.heroSkeleton?.classList.add('hide');

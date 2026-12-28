@@ -233,13 +233,29 @@ function renderSpeedMenu() {
   }
 }
 
+function getQualityTag(label) {
+  const s = String(label || '').toLowerCase();
+  if (s.includes('auto')) return { text: 'Recommended', isBadge: false };
+  if (s.includes('2160') || s.includes('4k')) return { text: '4K', isBadge: true };
+  if (s.includes('1080')) return { text: 'Full HD', isBadge: true };
+  if (s.includes('720')) return { text: 'HD', isBadge: true };
+  if (s.includes('480') || s.includes('360') || s.includes('sd')) return { text: 'SD', isBadge: true };
+  return null;
+}
+
 function renderQualityMenu(items, selectedVal, onSelect) {
   els.qualityList.innerHTML = '';
   for (const q of items) {
     const btn = document.createElement('button');
     const isSelected = q.value === selectedVal;
-    btn.className = `nf-popover-item${isSelected ? ' active' : ''}`;
-    btn.innerHTML = `<span class="nf-check-slot">${isSelected ? PLAYER_ICONS.check : ''}</span><span>${q.label}</span>`;
+    const tag = getQualityTag(q.label);
+    const rightHtml = tag
+      ? (tag.isBadge
+          ? `<span class="nf-quality-badge">${tag.text}</span>`
+          : `<span class="nf-quality-rec">${tag.text}</span>`)
+      : '';
+    btn.className = `nf-popover-item nf-quality-item${isSelected ? ' active' : ''}`;
+    btn.innerHTML = `<span class="nf-quality-left"><span class="nf-check-slot">${isSelected ? PLAYER_ICONS.check : ''}</span><span>${q.label}</span></span>${rightHtml}`;
     btn.onclick = () => {
       onSelect(q.value);
       closeAllPopovers();

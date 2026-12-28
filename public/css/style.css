@@ -3107,51 +3107,6 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   transition: transform 0.13s ease, opacity 0.13s ease;
 }
 
-.ctrl-icon-btn[data-tip]::after,
-.player-back-btn[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 18px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: #171717;
-  color: #ffffff;
-  border-radius: 4px;
-  white-space: nowrap;
-  padding: 8px 12px;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  opacity: 0;
-  pointer-events: none;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
-  transition: opacity 0.12s ease;
-  z-index: 25;
-}
-
-.player-shell:has(.nf-popover:not(.hide)) .ctrl-icon-btn[data-tip]::after {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.player-back-btn[data-tip]::after {
-  top: calc(100% + 10px);
-  bottom: auto;
-  left: 0;
-  transform: none;
-}
-
-.controls-left .ctrl-icon-btn:first-child[data-tip]::after { left: 0; transform: none; }
-.controls-right .ctrl-icon-btn:last-child[data-tip]::after { left: auto; right: 0; transform: none; }
-
-.ctrl-icon-btn[data-tip]:hover::after,
-.ctrl-icon-btn[data-tip]:focus-visible::after,
-.player-back-btn[data-tip]:hover::after,
-.player-back-btn[data-tip]:focus-visible::after {
-  opacity: 1;
-  transition-delay: 0.25s;
-}
-
 .ctrl-icon-btn svg { width: 28px; height: 28px; }
 .ctrl-icon-btn:hover { transform: scale(1.18); background: transparent; }
 
@@ -3281,7 +3236,38 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 .nf-audio-sub-popover { width: min(580px, calc(100vw - 36px)); }
-.nf-small-popover { width: 240px; }
+.nf-small-popover { width: 310px; }
+
+.nf-quality-item {
+  justify-content: space-between;
+  padding: 10px 4px;
+}
+
+.nf-quality-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nf-quality-rec {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #b5b5b5;
+}
+
+.nf-quality-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b8b8b8;
+  letter-spacing: 0.01em;
+}
 .nf-episodes-popover {
   width: min(560px, calc(100vw - 32px));
   padding: 0;

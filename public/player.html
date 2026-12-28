@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Player - Kynovue</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
-  <link rel="stylesheet" href="/css/style.css?v=20261228x">
+  <link rel="stylesheet" href="/css/style.css?v=20261228y">
   <script src="/js/gate.js"></script>
   <script src="/vendor/hls.min.js"></script>
 </head>
@@ -79,7 +79,7 @@
 
     <!-- Minimal Netflix top bar (Back arrow only, no corner clutter) -->
     <div class="player-top-bar">
-      <a href="/" class="player-back-btn" id="playerBackBtn" aria-label="Back to Browse" title="Back to Browse">
+      <a href="/" class="player-back-btn" id="playerBackBtn" aria-label="Back to Browse" data-tip="Back to Browse">
         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M11 2L1.5 12L11 22M2 12H23" stroke-width="2"/></svg>
       </a>
 
@@ -135,11 +135,11 @@
 
       <div class="controls-row">
         <div class="controls-left">
-          <button class="ctrl-icon-btn" id="playPauseBtn" aria-label="Play or Pause" title="Play / Pause (Space)"></button>
-          <button class="ctrl-icon-btn" id="rewBtn" aria-label="Back 10 seconds" title="Back 10s (Left Arrow)">
+          <button class="ctrl-icon-btn" id="playPauseBtn" aria-label="Play or Pause" data-tip="Play / Pause"></button>
+          <button class="ctrl-icon-btn" id="rewBtn" aria-label="Back 10 seconds" data-tip="Back 10s">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M2 11.6A10.1 10.1 0 1 0 4.65 5.1M4.65 1V5.25H9" stroke-width="1.9"/><path d="M10.434 9.336V16.05H9.108V10.864L7.516 11.37V10.326L10.291 9.336ZM16.82 12.111V13.271Q16.82 14.025 16.659 14.571Q16.498 15.116 16.196 15.463Q15.895 15.811 15.481 15.976Q15.067 16.142 14.56 16.142Q14.155 16.142 13.806 16.038Q13.456 15.935 13.178 15.714Q12.899 15.493 12.699 15.155Q12.499 14.817 12.393 14.347Q12.287 13.878 12.287 13.271V12.111Q12.287 11.356 12.451 10.816Q12.614 10.275 12.915 9.93Q13.217 9.585 13.631 9.421Q14.045 9.258 14.551 9.258Q14.956 9.258 15.304 9.362Q15.651 9.465 15.932 9.681Q16.212 9.898 16.41 10.236Q16.608 10.574 16.714 11.041Q16.82 11.508 16.82 12.111ZM15.49 13.445V11.932Q15.49 11.568 15.451 11.296Q15.412 11.025 15.333 10.834Q15.255 10.643 15.14 10.523Q15.025 10.404 14.878 10.349Q14.731 10.293 14.551 10.293Q14.326 10.293 14.153 10.381Q13.981 10.468 13.861 10.659Q13.741 10.85 13.679 11.165Q13.617 11.481 13.617 11.932V13.445Q13.617 13.809 13.656 14.085Q13.695 14.361 13.776 14.557Q13.856 14.752 13.969 14.874Q14.082 14.996 14.231 15.051Q14.381 15.107 14.56 15.107Q14.781 15.107 14.954 15.017Q15.126 14.927 15.248 14.732Q15.37 14.536 15.43 14.219Q15.49 13.901 15.49 13.445Z" fill="currentColor" stroke="none"/></svg>
           </button>
-          <button class="ctrl-icon-btn" id="fwdBtn" aria-label="Forward 10 seconds" title="Forward 10s (Right Arrow)">
+          <button class="ctrl-icon-btn" id="fwdBtn" aria-label="Forward 10 seconds" data-tip="Forward 10s">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><g transform="translate(24 0) scale(-1 1)"><path d="M2 11.6A10.1 10.1 0 1 0 4.65 5.1M4.65 1V5.25H9" stroke-width="1.9"/></g><path d="M10.434 9.336V16.05H9.108V10.864L7.516 11.37V10.326L10.291 9.336ZM16.82 12.111V13.271Q16.82 14.025 16.659 14.571Q16.498 15.116 16.196 15.463Q15.895 15.811 15.481 15.976Q15.067 16.142 14.56 16.142Q14.155 16.142 13.806 16.038Q13.456 15.935 13.178 15.714Q12.899 15.493 12.699 15.155Q12.499 14.817 12.393 14.347Q12.287 13.878 12.287 13.271V12.111Q12.287 11.356 12.451 10.816Q12.614 10.275 12.915 9.93Q13.217 9.585 13.631 9.421Q14.045 9.258 14.551 9.258Q14.956 9.258 15.304 9.362Q15.651 9.465 15.932 9.681Q16.212 9.898 16.41 10.236Q16.608 10.574 16.714 11.041Q16.82 11.508 16.82 12.111ZM15.49 13.445V11.932Q15.49 11.568 15.451 11.296Q15.412 11.025 15.333 10.834Q15.255 10.643 15.14 10.523Q15.025 10.404 14.878 10.349Q14.731 10.293 14.551 10.293Q14.326 10.293 14.153 10.381Q13.981 10.468 13.861 10.659Q13.741 10.85 13.679 11.165Q13.617 11.481 13.617 11.932V13.445Q13.617 13.809 13.656 14.085Q13.695 14.361 13.776 14.557Q13.856 14.752 13.969 14.874Q14.082 14.996 14.231 15.051Q14.381 15.107 14.56 15.107Q14.781 15.107 14.954 15.017Q15.126 14.927 15.248 14.732Q15.37 14.536 15.43 14.219Q15.49 13.901 15.49 13.445Z" fill="currentColor" stroke="none"/></svg>
           </button>
 
@@ -157,50 +157,41 @@
         </div>
 
         <div class="controls-right">
-          <button class="ctrl-icon-btn hide" id="nextEpBtn" aria-label="Next Episode" title="Next Episode">
+          <button class="ctrl-icon-btn hide" id="nextEpBtn" aria-label="Next Episode" data-tip="Next Episode">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M3 5Q3 4 4 4.6L15.6 11.5Q16.45 12 15.6 12.5L4 19.4Q3 20 3 19ZM21 3V21" stroke-width="1.9"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn hide" id="episodesBtn" aria-label="Episodes" title="Episodes">
+          <button class="ctrl-icon-btn hide" id="episodesBtn" aria-label="Episodes" data-tip="Episodes">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1 12H15V20H1ZM5 8H19V16M9 4H23V12" stroke-width="2"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="audioSubBtn" aria-label="Audio and Subtitles" title="Audio &amp; Subtitles (C)">
+          <button class="ctrl-icon-btn" id="audioSubBtn" aria-label="Audio and Subtitles" data-tip="Audio &amp; Subtitles">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M1 4H23V16H17V20L11 16H1ZM4 8H9M11 8H20M4 12H13M15 12H20" stroke-width="1.8"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="speedBtn" aria-label="Playback Speed" title="Playback Speed">
+          <button class="ctrl-icon-btn" id="speedBtn" aria-label="Playback Speed" data-tip="Speed">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M5 20A9.5 9.5 0 1 1 19 20M12 13L17.4 7.6" stroke-width="2"/><circle cx="12" cy="13" r="2.25" fill="currentColor" stroke-width="0"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="qualityBtn" aria-label="Video Quality" title="Video Quality">
-            <svg viewBox="0 0 26 24" width="27" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true">
-              <rect x="1.5" y="4.5" width="23" height="15"/>
-              <text x="13" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="9.2" font-weight="800" font-family="Netflix Sans, system-ui, sans-serif" letter-spacing="0.4">HD</text>
-            </svg>
+          <button class="ctrl-icon-btn" id="qualityBtn" aria-label="Video Quality" data-tip="Quality">
+            <svg xmlns="http://www.w3.org/2000/svg" width="27" height="25" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" fill="none" d="M1.5 4.5H22.5V19.5H1.5Z" stroke-width="1.7"/><path d="M10.657 11.37V12.462H7.108V11.37ZM7.523 8.6V15.4H6.122V8.6ZM11.657 8.6V15.4H10.26V8.6ZM14.963 15.4H13.483L13.492 14.307H14.963Q15.514 14.307 15.893 14.057Q16.271 13.807 16.465 13.326Q16.659 12.845 16.659 12.163V11.832Q16.659 11.309 16.549 10.912Q16.439 10.515 16.224 10.244Q16.009 9.973 15.697 9.835Q15.384 9.698 14.977 9.698H13.455V8.6H14.977Q15.659 8.6 16.227 8.831Q16.794 9.062 17.21 9.492Q17.625 9.922 17.852 10.517Q18.078 11.113 18.078 11.841V12.163Q18.078 12.887 17.852 13.485Q17.625 14.083 17.212 14.51Q16.799 14.938 16.227 15.169Q15.655 15.4 14.963 15.4ZM14.277 8.6V15.4H12.876V8.6Z" fill="currentColor" stroke="none"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="fitBtn" aria-label="Aspect Fit or Fill" title="Zoom to Fill">
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true">
-              <rect x="2.5" y="5" width="19" height="14"/>
-              <polyline points="9.5,14.5 6.5,17.5"/>
-              <polyline points="6.5,14 6.5,17.5 10,17.5"/>
-              <polyline points="14.5,9.5 17.5,6.5"/>
-              <polyline points="14,6.5 17.5,6.5 17.5,10"/>
-            </svg>
+          <button class="ctrl-icon-btn" id="fitBtn" aria-label="Aspect Fit or Fill" data-tip="Zoom to Fill">
+            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5H22V19H2ZM5 12V8H9M15 16H19V12M5 8L10 13M19 16L14 11" stroke="currentColor" fill="none" stroke-width="2"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="pipBtn" aria-label="Picture in Picture" title="Picture in Picture (P)">
+          <button class="ctrl-icon-btn" id="pipBtn" aria-label="Picture in Picture" data-tip="Picture in Picture">
             <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M2 4H22V20H2Z" stroke-width="2"/><path d="M11 11H20V18H11Z" fill="currentColor" stroke="none"/></svg>
           </button>
 
-          <button class="ctrl-icon-btn" id="fsBtn" aria-label="Fullscreen" title="Fullscreen (F)"></button>
+          <button class="ctrl-icon-btn" id="fsBtn" aria-label="Fullscreen" data-tip="Fullscreen"></button>
         </div>
       </div>
     </div>
   </main>
 
-  <script type="module" src="/js/guard.js?v=20261228x"></script>
-  <script type="module" src="/js/player.js?v=20261228x"></script>
+  <script type="module" src="/js/guard.js?v=20261228y"></script>
+  <script type="module" src="/js/player.js?v=20261228y"></script>
 </body>
 </html>

@@ -3313,8 +3313,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   .title-card-meta { display: none !important; }
   .top10-item { flex: 0 0 210px !important; }
 
-  /* Fully SCROLLABLE mobile bottom-sheet modal */
-  .modal-backdrop {
+  /* Fully SCROLLABLE mobile bottom-sheet modal (never override .hide!) */
+  .modal-backdrop:not(.hide) {
     display: block !important;
     position: fixed !important;
     inset: 0 !important;
@@ -3323,6 +3323,10 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior: contain !important;
+  }
+  .modal-backdrop.hide {
+    display: none !important;
+    pointer-events: none !important;
   }
   .modal-card {
     width: 100% !important;

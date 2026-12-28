@@ -2148,6 +2148,9 @@ app.post('/api/user/profile', async (req, res) => {
   if (typeof req.body?.name === 'string' && req.body.name.trim()) {
     u.name = req.body.name.trim().slice(0, 40);
   }
+  if (typeof req.body?.avatar === 'string' && userStore.AVATAR_OPTIONS.includes(req.body.avatar)) {
+    u.avatar = req.body.avatar;
+  }
   if (typeof req.body?.avatarColor === 'string' && userStore.AVATAR_COLORS.includes(req.body.avatarColor)) {
     u.avatarColor = req.body.avatarColor;
   }

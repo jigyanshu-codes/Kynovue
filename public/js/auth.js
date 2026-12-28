@@ -10,6 +10,9 @@
   const pmSub = document.getElementById('pmAuthSub');
   const pmEmail = document.getElementById('pmUserEmail');
   const avatarEl = document.getElementById('profileAvatar');
+  const avatarSection = document.getElementById('pmAvatarSection');
+  const avatarOpts = document.querySelectorAll('#pmAvatarGrid .pm-avatar-opt');
+  const AVATAR_OPTIONS = ['red', 'blue', 'yellow', 'teal', 'purple', 'pink'];
   const form = document.getElementById('authForm');
   const nameWrap = document.getElementById('authNameWrap');
   const nameInput = document.getElementById('authName');
@@ -44,14 +47,27 @@
     return data;
   }
 
+  function setHeaderAvatar(avatarKey, label) {
+    if (!avatarEl) return;
+    const key = AVATAR_OPTIONS.includes(avatarKey) ? avatarKey : 'red';
+    const img = document.createElement('img');
+    img.className = 'kv-avatar-img';
+    img.src = `/img/avatars/${key}.png`;
+    img.alt = label || 'Profile';
+    img.width = 32;
+    img.height = 32;
+    avatarEl.innerHTML = '';
+    avatarEl.appendChild(img);
+    avatarOpts.forEach((btn) => btn.classList.toggle('active', btn.dataset.avatar === key));
+  }
+
   function applyUser(u) {
     currentUser = u || null;
     window.__kvUser = currentUser;
     if (currentUser) {
-      const initial = (currentUser.name || currentUser.email || 'U').trim().charAt(0).toUpperCase();
-      if (avatarEl) {
-        avatarEl.innerHTML = `<span class="kv-avatar-initial" style="background:${currentUser.avatarColor || '#e50914'}">${initial}</span>`;
-      }
+      const avatarKey = AVATAR_OPTIONS.includes(currentUser.avatar) ? currentUser.avatar : 'red';
+      setHeaderAvatar(avatarKey, currentUser.name || currentUser.email || 'Profile');
+      if (avatarSection) avatarSection.classList.remove('hide');
       if (pmTitle) pmTitle.textContent = currentUser.name || 'My Profile';
       if (pmSub) pmSub.textContent = `${(currentUser.myList || []).length} saved • ${(currentUser.watchHistory || []).length} watched`;
       if (pmEmail) pmEmail.textContent = currentUser.email || '';
@@ -67,6 +83,8 @@
       } catch { /* ignore */ }
     } else {
       if (avatarEl) avatarEl.innerHTML = origAvatarHtml;
+      if (avatarSection) avatarSection.classList.add('hide');
+      avatarOpts.forEach((btn) => btn.classList.remove('active'));
       if (pmTitle) pmTitle.textContent = 'Sign In / Sign Up';
       if (pmSub) pmSub.textContent = 'Sync Watch History, My List & Searches';
       if (signOutBtn) signOutBtn.classList.add('hide');
@@ -130,6 +148,24 @@
     await api('/api/auth/logout', {}).catch(() => {});
     applyUser(null);
     document.getElementById('profileMenu')?.classList.add('hide');
+  });
+
+  avatarOpts.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!currentUser) return;
+      const next = btn.dataset.avatar;
+      if (!AVATAR_OPTIONS.includes(next)) return;
+      const prev = currentUser.avatar || 'red';
+      currentUser.avatar = next;
+      setHeaderAvatar(next, currentUser.name || currentUser.email || 'Profile');
+      try {
+        const res = await api('/api/user/profile', { avatar: next });
+        if (res.user) applyUser(res.user);
+      } catch {
+        currentUser.avatar = prev;
+        setHeaderAvatar(prev, currentUser.name || currentUser.email || 'Profile');
+      }
+    });
   });
 
   // Expose lightweight sync helpers for app.js & player.js

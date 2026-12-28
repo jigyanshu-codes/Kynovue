@@ -3385,6 +3385,51 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 /* ── Kynovue Accounts & Auth Modal ──────────────────────────────────────── */
+.kv-avatar-img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.pm-avatar-section.hide {
+  display: none !important;
+}
+
+.pm-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.pm-avatar-opt {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 1 / 1;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.pm-avatar-opt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pm-avatar-opt:hover {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.pm-avatar-opt.active {
+  border-color: #ffffff;
+}
+
 .kv-avatar-initial {
   display: inline-flex;
   align-items: center;

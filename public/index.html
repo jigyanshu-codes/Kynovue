@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/img/icon-192.png">
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
   <style>html,body{background:#09090b;color:#fff;margin:0;padding:0;}</style>
-  <link rel="stylesheet" href="/css/style.css?v=20261228j">
+  <link rel="stylesheet" href="/css/style.css?v=20261228k">
   <script src="/js/gate.js"></script>
 </head>
 <body class="home-body">
@@ -24,12 +24,7 @@
       <div class="profile-wrap" id="profileWrap">
         <button class="profile-chip" id="profileChip" title="Menu & Mood Matcher" aria-label="Menu" aria-expanded="false">
           <span class="profile-avatar" id="profileAvatar">
-            <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
-              <rect width="36" height="36" rx="5" fill="#e50914"/>
-              <circle cx="11.5" cy="13.5" r="2.2" fill="#fff"/>
-              <circle cx="24.5" cy="13.5" r="2.2" fill="#fff"/>
-              <path d="M10 21.5c3.2 3.2 11 2.8 15.5-1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-            </svg>
+            <img src="/img/avatars/red.png" alt="Profile" width="32" height="32" class="kv-avatar-img">
           </span>
           <svg class="profile-caret" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
             <path d="M3.5 6l4.5 5 4.5-5z"/>
@@ -60,6 +55,18 @@
                 <small id="pmUserEmail"></small>
               </span>
             </button>
+          </div>
+          <div class="pm-avatar-section hide" id="pmAvatarSection">
+            <div class="pm-divider"></div>
+            <div class="pm-section-label">Profile Icon</div>
+            <div class="pm-avatar-grid" id="pmAvatarGrid">
+              <button type="button" class="pm-avatar-opt" data-avatar="red" aria-label="Red profile icon"><img src="/img/avatars/red.png" alt="Red" width="36" height="36"></button>
+              <button type="button" class="pm-avatar-opt" data-avatar="blue" aria-label="Blue profile icon"><img src="/img/avatars/blue.png" alt="Blue" width="36" height="36"></button>
+              <button type="button" class="pm-avatar-opt" data-avatar="yellow" aria-label="Yellow profile icon"><img src="/img/avatars/yellow.png" alt="Yellow" width="36" height="36"></button>
+              <button type="button" class="pm-avatar-opt" data-avatar="teal" aria-label="Teal profile icon"><img src="/img/avatars/teal.png" alt="Teal" width="36" height="36"></button>
+              <button type="button" class="pm-avatar-opt" data-avatar="purple" aria-label="Purple profile icon"><img src="/img/avatars/purple.png" alt="Purple" width="36" height="36"></button>
+              <button type="button" class="pm-avatar-opt" data-avatar="pink" aria-label="Pink profile icon"><img src="/img/avatars/pink.png" alt="Pink" width="36" height="36"></button>
+            </div>
           </div>
           <div class="pm-divider"></div>
           <button class="pm-action-btn" id="openLuckyBtn">
@@ -470,9 +477,9 @@
     </div>
   </div>
 
-  <script type="module" src="/js/guard.js?v=20261228j"></script>
-  <script type="module" src="/js/app.js?v=20261228j"></script>
-  <script type="module" src="/js/auth.js?v=20261228j"></script>
+  <script type="module" src="/js/guard.js?v=20261228k"></script>
+  <script type="module" src="/js/app.js?v=20261228k"></script>
+  <script type="module" src="/js/auth.js?v=20261228k"></script>
   <script src="/js/pwa.js" defer></script>
 </body>
 </html>

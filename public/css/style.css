@@ -77,20 +77,22 @@ html, body {
   background: var(--bg);
 }
 
-/* ── Unified 60fps Cinema Motion System (Transform & Opacity Only) ─────── */
+/* ── Unified 60fps Cinema Motion System (Zero Persistent Scroll Layer) ─── */
 main, .player-shell {
-  animation: pageStageIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageStageIn 0.2s ease-out;
 }
 
 @keyframes pageStageIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.lolomo-row {
+  contain: layout style;
+}
+
+.title-card {
+  contain: layout style paint;
 }
 
 body.page-leaving main,
@@ -1711,7 +1713,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   object-fit: contain;
   object-position: left bottom;
   margin-bottom: 12px;
-  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85));
+  box-shadow: none;
+  filter: none;
 }
 
 .lucky-hero-title {

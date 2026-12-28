@@ -411,6 +411,7 @@ function createCard(item, opts = {}) {
   img.src = item.poster;
   img.alt = item.title || '';
   img.loading = 'lazy';
+  img.decoding = 'async';
   img.onerror = () => {
     img.onerror = null;
     img.src = `/api/poster/${encodeURIComponent(item.id)}.svg`;
@@ -1037,6 +1038,7 @@ function renderSearchGrid(items, query, isLoading = false) {
     img.src = item.poster;
     img.alt = item.title;
     img.loading = 'lazy';
+    img.decoding = 'async';
     img.onerror = () => {
       img.onerror = null;
       img.src = `/api/poster/${encodeURIComponent(item.id)}.svg`;
@@ -1184,9 +1186,20 @@ function closeSearchOverlay() {
 }
 
 // ── Event bindings ────────────────────────────────────────────────────────
+let lastScrolled = false;
+let scrollTicking = false;
 window.addEventListener('scroll', () => {
-  els.header.classList.toggle('scrolled', window.scrollY > 24);
-});
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    const isScrolled = window.scrollY > 24;
+    if (isScrolled !== lastScrolled) {
+      lastScrolled = isScrolled;
+      els.header.classList.toggle('scrolled', isScrolled);
+    }
+    scrollTicking = false;
+  });
+}, { passive: true });
 
 let activeTabIdx = 0;
 els.navTabs.addEventListener('click', (e) => {

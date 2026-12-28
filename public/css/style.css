@@ -3672,6 +3672,21 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
 }
 
 /* ── Kynovue Accounts & Auth Modal ──────────────────────────────────────── */
+.brand-wordmark-img {
+  display: block;
+  height: 27px;
+  width: auto;
+  object-fit: contain;
+}
+
+.auth-wordmark-img {
+  display: block;
+  height: 34px;
+  width: auto;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
 .kv-avatar-img {
   display: block;
   width: 32px;

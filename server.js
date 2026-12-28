@@ -264,9 +264,7 @@ function verifyMediaQuery(kind, target, req) {
 function proxyImgUrl(url, fallbackId) {
   if (!url) return fallbackId ? `/api/poster/${encodeURIComponent(fallbackId)}.svg` : '';
   const abs = url.startsWith('//') ? `https:${url}` : url;
-  if (/^https:\/\/imgcdn\.kim\//i.test(abs)) {
-    return `/api/img?url=${encodeURIComponent(abs)}${fallbackId ? `&id=${encodeURIComponent(fallbackId)}` : ''}&v=2`;
-  }
+  // Direct CDN delivery (57ms vs ~800ms through VM proxy) — prevents half-loaded images & VM saturation.
   return abs;
 }
 
@@ -1058,20 +1056,7 @@ app.get('/api/search', async (req, res) => {
     pool.push({ ...item, poster: proxyImgUrl(item.poster, item.id) });
   }
 
-  // Always check TMDB for short queries or when upstream has few exact matches
-  const qNorm = normalizeSearchText(q);
-  const preRanked = rankAndFilterSearch(pool, q);
-  const hasExact = preRanked.some((it) => normalizeSearchText(it.t || it.title) === qNorm);
-  if (!hasExact || preRanked.length < 6) {
-    try {
-      const tmdbItems = await tmdb.searchMulti(q);
-      for (const ti of tmdbItems) {
-        knownTitles.set(ti.id, { title: ti.t, year: ti.y || '', type: ti.tp || 'm', tmdbId: ti.tmdbId });
-        pool.push(ti);
-      }
-    } catch { /* keep pool */ }
-  }
-
+  // Keep search results strictly from real upstream titles & posters (zero TMDB duplicates).
   const finalResults = rankAndFilterSearch(pool, q).slice(0, 32);
   const payload = { head: `Results for "${q}"`, searchResult: finalResults };
   if (finalResults.length > 0) {

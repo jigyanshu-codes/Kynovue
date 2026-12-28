@@ -3231,13 +3231,14 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   /* Crisp full-bleed hero with ZERO overlap between dots and buttons */
   .billboard {
     display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-end !important;
+    flex-direction: column-reverse !important;
+    justify-content: flex-start !important;
     align-items: flex-start !important;
     height: auto !important;
     min-height: 440px !important;
     max-height: none !important;
-    padding: calc(env(safe-area-inset-top, 0px) + 126px) 16px 52px !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 126px) 16px 18px !important;
+    gap: 14px !important;
     box-sizing: border-box !important;
   }
   .billboard-bg {
@@ -3249,7 +3250,8 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 0 16px !important;
+    box-sizing: border-box !important;
   }
   .billboard-logo { max-width: min(230px, 72%) !important; max-height: 82px !important; margin-bottom: 10px !important; }
   .billboard-title { font-size: clamp(26px, 7vw, 34px) !important; line-height: 1.08 !important; }
@@ -3273,12 +3275,14 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
     min-height: 44px !important;
   }
   .billboard-dots {
-    position: absolute !important;
-    bottom: 16px !important;
-    left: 50% !important;
+    position: relative !important;
+    bottom: auto !important;
+    left: auto !important;
     right: auto !important;
-    transform: translateX(-50%) !important;
-    z-index: 2 !important;
+    transform: none !important;
+    align-self: center !important;
+    margin: 0 !important;
+    z-index: 3 !important;
     pointer-events: auto !important;
   }
 

@@ -89,7 +89,9 @@
             }))
           : [];
         localStorage.setItem('kv_history', JSON.stringify(hist));
-        localStorage.setItem('kv_audio_pref', currentUser.audioPref || '');
+        const pref = currentUser.audioPref || '';
+        localStorage.setItem('kv_audio_pref', pref);
+        localStorage.setItem('lang', pref);
       } catch { /* ignore */ }
       if (window.__kvCardActions?.applyUserData) window.__kvCardActions.applyUserData(currentUser);
     } else {

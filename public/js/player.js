@@ -397,16 +397,27 @@ function loadStream(streamUrl, resumeTime = 0) {
 
     hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
       const tracks = data.audioTracks || [];
-      const savedLang = (localStorage.getItem('lang') || '').toLowerCase();
-      if (savedLang && hls) {
-        const match = tracks.find(
-          (t) =>
-            (t.lang && t.lang.toLowerCase().includes(savedLang)) ||
-            (t.name && t.name.toLowerCase().includes(savedLang))
-        );
-        if (match) {
-          const matchId = typeof match.id === 'number' ? match.id : tracks.indexOf(match);
-          if (hls.audioTrack !== matchId) hls.audioTrack = matchId;
+      const pref = (localStorage.getItem('lang') || localStorage.getItem('kv_audio_pref') || '').toLowerCase();
+      const matchLang = (t, p) => {
+        const c = String(t.lang || '').toLowerCase();
+        const n = String(t.name || '').toLowerCase();
+        if (p === 'hin' || p === 'hi' || p === 'hindi') {
+          return c === 'hin' || c === 'hi' || c.startsWith('hi-') || n.includes('hindi');
+        }
+        if (p === 'eng' || p === 'en' || p === 'english') {
+          return c === 'eng' || c === 'en' || c.startsWith('en-') || n.includes('english');
+        }
+        return (c && c.includes(p)) || (n && n.includes(p));
+      };
+      if (hls && tracks.length) {
+        let targetTrack = pref ? tracks.find((t) => matchLang(t, pref)) : null;
+        if (!targetTrack) {
+          // Fallback to original/default audio track when preferred language isn't available
+          targetTrack = tracks.find((t) => t.default || /original/i.test(t.name || '')) || tracks[0];
+        }
+        if (targetTrack) {
+          const matchId = typeof targetTrack.id === 'number' ? targetTrack.id : tracks.indexOf(targetTrack);
+          if (matchId >= 0 && hls.audioTrack !== matchId) hls.audioTrack = matchId;
         }
       }
       activeAudioId = typeof hls.audioTrack === 'number' ? hls.audioTrack : 0;
@@ -874,7 +885,16 @@ async function init() {
         if (s.language && !langs.includes(s.language)) langs.push(s.language);
       }
       if (langs.length > 0 && els.audioColWrap && els.audioList) {
-        let activeLang = (playlistSources.find((s) => s.default) || playlistSources[0])?.language || langs[0];
+        const pref = (localStorage.getItem('lang') || localStorage.getItem('kv_audio_pref') || '').toLowerCase();
+        const matchPref = (l) => {
+          const s = String(l || '').toLowerCase();
+          if (pref === 'hin' || pref === 'hi' || pref === 'hindi') return s === 'hin' || s === 'hi' || s.includes('hindi');
+          if (pref === 'eng' || pref === 'en' || pref === 'english') return s === 'eng' || s === 'en' || s.includes('english');
+          return pref && s.includes(pref);
+        };
+        let activeLang = (pref && langs.find(matchPref))
+          || (playlistSources.find((s) => s.default) || playlistSources[0])?.language
+          || langs[0];
         const renderFallbackAudioMenu = () => {
           if (langs.length <= 1) {
             els.audioColWrap.classList.add('hide');

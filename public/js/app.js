@@ -806,15 +806,37 @@ async function openTitleModal(id, sourceEl = null) {
   }
 }
 
+function matchesLangPref(code, label, pref) {
+  if (!pref) return false;
+  const p = pref.toLowerCase();
+  const c = String(code || '').toLowerCase();
+  const l = String(label || '').toLowerCase();
+  if (p === 'hin' || p === 'hi' || p === 'hindi') {
+    return c === 'hin' || c === 'hi' || c.startsWith('hi-') || l.includes('hindi');
+  }
+  if (p === 'eng' || p === 'en' || p === 'english') {
+    return c === 'eng' || c === 'en' || c.startsWith('en-') || l.includes('english');
+  }
+  return c === p || c.includes(p) || l.includes(p);
+}
+
 function renderLanguageChips(langs, defaultLang) {
   els.modalLangList.innerHTML = '';
+  const pref = (localStorage.getItem('lang') || localStorage.getItem('kv_audio_pref') || '').toLowerCase();
+  let selectedLang = defaultLang;
+  if (pref) {
+    const matched = langs.find((item) => matchesLangPref(item.s, item.l, pref));
+    if (matched) selectedLang = matched.s;
+  }
   for (const item of langs) {
     const chip = document.createElement('button');
-    chip.className = `lang-chip${item.s === defaultLang ? ' active' : ''}`;
+    chip.className = `lang-chip${item.s === selectedLang ? ' active' : ''}`;
     chip.textContent = item.l;
     chip.onclick = async () => {
       await api.setLanguage(item.s);
       localStorage.setItem('lang', item.s);
+      localStorage.setItem('kv_audio_pref', item.s);
+      if (typeof window.__kvSyncAudio === 'function') window.__kvSyncAudio(item.s);
       [...els.modalLangList.children].forEach((c) => c.classList.remove('active'));
       chip.classList.add('active');
     };
@@ -1382,6 +1404,8 @@ if (els.profileLangPills) {
     if (!pill) return;
     const lang = pill.dataset.lang || '';
     localStorage.setItem('lang', lang);
+    localStorage.setItem('kv_audio_pref', lang);
+    if (typeof window.__kvSyncAudio === 'function') window.__kvSyncAudio(lang);
     if (lang) {
       try { await api.setLanguage(lang); } catch { /* ignore */ }
     }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Player - Kynovue</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg">
-  <link rel="stylesheet" href="/css/style.css?v=20261228p">
+  <link rel="stylesheet" href="/css/style.css?v=20261228q">
   <script src="/js/gate.js"></script>
   <script src="/vendor/hls.min.js"></script>
 </head>
@@ -53,14 +53,18 @@
     <div class="player-center-feedback hide" id="centerFeedback" aria-hidden="true"></div>
     <div class="player-toast hide" id="playerToast" aria-live="polite"></div>
 
-    <!-- Up Next Auto-Play Card -->
+    <!-- Netflix-style Watch Credits + Autofilling Next Episode buttons -->
     <div class="next-up-card hide" id="nextUpCard">
-      <div class="next-up-kicker">Next Episode in <span id="nextUpSec">10</span>s</div>
-      <div class="next-up-title" id="nextUpTitle">Loading…</div>
-      <div class="next-up-actions">
-        <button class="btn btn-primary btn-pill next-up-play" id="nextUpPlayBtn">Play Next</button>
-        <button class="btn btn-secondary btn-pill next-up-cancel" id="nextUpCancelBtn">Cancel</button>
-      </div>
+      <button type="button" class="nf-watch-credits-btn" id="nextUpCancelBtn">Watch Credits</button>
+      <button type="button" class="nf-next-ep-btn" id="nextUpPlayBtn">
+        <span class="nf-next-ep-fill" id="nextUpFill" aria-hidden="true"></span>
+        <span class="nf-next-ep-label">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          Next Episode
+        </span>
+      </button>
+      <span class="hide" id="nextUpSec">10</span>
+      <span class="hide" id="nextUpTitle"></span>
     </div>
 
     <!-- Netflix "You're watching" idle pause overlay -->
@@ -222,7 +226,7 @@
     </div>
   </main>
 
-  <script type="module" src="/js/guard.js?v=20261228p"></script>
-  <script type="module" src="/js/player.js?v=20261228p"></script>
+  <script type="module" src="/js/guard.js?v=20261228q"></script>
+  <script type="module" src="/js/player.js?v=20261228q"></script>
 </body>
 </html>

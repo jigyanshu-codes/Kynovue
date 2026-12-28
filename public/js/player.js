@@ -587,12 +587,17 @@ els.video.addEventListener('timeupdate', () => {
     }
 
     if (nextUpId && !nextUpDismissed && dur > 30) {
-      const remaining = Math.ceil(dur - cur);
-      if (remaining <= 12 && remaining >= 0) {
-        els.nextUpSec.textContent = String(remaining);
+      const remaining = Math.max(0, dur - cur);
+      const windowSec = 12;
+      if (remaining <= windowSec) {
+        const pctFill = Math.min(100, Math.max(0, ((windowSec - remaining) / windowSec) * 100));
+        const fillEl = document.getElementById('nextUpFill');
+        if (fillEl) fillEl.style.width = `${pctFill.toFixed(1)}%`;
+        if (els.nextUpSec) els.nextUpSec.textContent = String(Math.ceil(remaining));
         els.nextUpCard?.classList.remove('hide');
-        if (remaining === 0) {
-          window.location.href = `/player?id=${encodeURIComponent(nextUpId)}`;
+        if (remaining <= 0.25) {
+          try { sessionStorage.setItem('kv_active_play_id', String(nextUpId)); } catch { /* ignore */ }
+          window.location.href = '/player';
         }
       } else {
         els.nextUpCard?.classList.add('hide');
@@ -687,7 +692,8 @@ document.addEventListener('keydown', (e) => {
       showToast(activeSubIdx >= 0 ? 'Subtitles: On' : 'Subtitles: Off');
     }
   } else if (k === 'n' && nextUpId) {
-    window.location.href = `/player?id=${encodeURIComponent(nextUpId)}`;
+    try { sessionStorage.setItem('kv_active_play_id', String(nextUpId)); } catch { /* ignore */ }
+    window.location.href = '/player';
   } else if (/^[0-9]$/.test(e.key) && els.video.duration) {
     els.video.currentTime = (Number(e.key) / 10) * els.video.duration;
     showToast(`${Number(e.key) * 10}%`);
@@ -711,7 +717,8 @@ function renderPlayerEpisodes(episodes) {
       </div>
     `;
     btn.onclick = () => {
-      window.location.href = `/player?id=${encodeURIComponent(ep.id)}`;
+      try { sessionStorage.setItem('kv_active_play_id', String(ep.id)); } catch { /* ignore */ }
+      window.location.href = '/player';
     };
     els.playerEpisodesList.appendChild(btn);
   }
@@ -819,7 +826,8 @@ async function init() {
       nextUpId = String(meta.nextep);
       els.nextEpBtn.classList.remove('hide');
       els.nextEpBtn.onclick = () => {
-        window.location.href = `/player?id=${encodeURIComponent(meta.nextep)}`;
+        try { sessionStorage.setItem('kv_active_play_id', String(meta.nextep)); } catch { /* ignore */ }
+        window.location.href = '/player';
       };
       if (els.nextUpTitle) els.nextUpTitle.textContent = `${titleText} • Next Episode`;
       if (els.nextUpPlayBtn) els.nextUpPlayBtn.onclick = els.nextEpBtn.onclick;

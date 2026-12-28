@@ -3383,3 +3383,154 @@ button:disabled, select:disabled, input:disabled, [aria-disabled="true"] { curso
   .episode-item { grid-template-columns: 88px 1fr !important; }
   .episode-num { display: none !important; }
 }
+
+/* ── Kynovue Accounts & Auth Modal ──────────────────────────────────────── */
+.kv-avatar-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.kv-auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.kv-auth-backdrop.hide {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.kv-auth-card {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  background: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 28px 24px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+}
+
+.kv-auth-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kv-auth-brand {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fff;
+  margin-bottom: 18px;
+}
+.kv-auth-brand span { color: #e50914; }
+
+.kv-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #1a1a20;
+  border-radius: 10px;
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+.kv-auth-tab {
+  border: none;
+  border-radius: 7px;
+  padding: 9px 10px;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kv-auth-tab.active {
+  background: #e50914;
+  color: #fff;
+}
+
+.kv-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.kv-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kv-auth-field label {
+  font-size: 12.5px;
+  color: #b8b8c0;
+  font-weight: 500;
+}
+.kv-auth-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #18181d;
+  color: #fff;
+  padding: 11px 13px;
+  font-size: 15px;
+  outline: none;
+}
+.kv-auth-field input:focus {
+  border-color: #e50914;
+}
+
+.kv-auth-error {
+  font-size: 13px;
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+
+.kv-auth-submit {
+  margin-top: 4px;
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: #e50914;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kv-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.kv-auth-note {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #8c8c96;
+  line-height: 1.45;
+  text-align: center;
+}

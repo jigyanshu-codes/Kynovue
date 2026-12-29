@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -510,17 +509,9 @@ private fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 44.dp, vertical = 8.dp)
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 44.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(row.items, key = { "${row.title}-${it.id}" }) { item ->
-                        val key = "${row.title}-${item.id}"
-                        TvPosterCard(item, initialFocus(target == key) { target = null }) {
-                            state.homeTarget = key
-                            onOpenDetail(item.id)
-                        }
-                    }
+                Shelf(row, target, { target = null }) { item ->
+                    state.homeTarget = "${row.title}-${item.id}"
+                    onOpenDetail(item.id)
                 }
             }
         }
@@ -538,48 +529,92 @@ private fun initialFocus(enabled: Boolean, consumed: () -> Unit = {}): Modifier 
     return Modifier.focusRequester(requester)
 }
 
+// One focus node per shelf. A held key updates indices without measuring a nested lazy list.
+@Composable
+private fun Shelf(row: KvRow, target: String?, consumed: () -> Unit, open: (KvTitle) -> Unit) {
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    var first by rememberSaveable { mutableIntStateOf(0) }
+    var active by remember { mutableStateOf(false) }
+    val current = index.coerceIn(0, row.items.lastIndex)
+    val offset = first.coerceIn(0, (row.items.size - 4).coerceAtLeast(0))
+    val item = row.items[current]
+    Row(initialFocus(target == "${row.title}-${item.id}", consumed)
+        .fillMaxWidth().padding(horizontal = 44.dp)
+        .semantics { contentDescription = item.title; semanticClick { open(item); true } }
+        .onFocusChanged {
+            active = it.isFocused
+            if (active) lastMove = SystemClock.uptimeMillis()
+        }
+        .onKeyEvent { event ->
+            when (event.key) {
+                Key.DirectionLeft, Key.DirectionRight -> {
+                    if (event.type == KeyEventType.KeyDown) {
+                        lastMove = SystemClock.uptimeMillis()
+                        val delta = if (event.key == Key.DirectionRight) 1 else -1
+                        index = (index + delta).coerceIn(0, row.items.lastIndex)
+                        first = first.coerceIn((index - 3).coerceAtLeast(0), index)
+                    }
+                    true
+                }
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                    if (event.type == KeyEventType.KeyUp) open(row.items[index.coerceIn(0, row.items.lastIndex)])
+                    true
+                }
+                else -> false
+            }
+        }.focusable(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (slot in 0..3) {
+            val card = row.items.getOrNull(offset + slot)
+            if (card == null) Spacer(Modifier.weight(1f))
+            else key(card.id) {
+                PosterArt(card, Modifier.weight(1f), active && current == offset + slot)
+            }
+        }
+    }
+}
+
 private val infoCache = android.util.LruCache<String, KvDetail>(24)
 private var lastMove = 0L
 
 // Avoid starting network/decode work for shelves that immediately leave the viewport.
 @Composable
 private fun TvPosterCard(item: KvTitle, modifier: Modifier, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
-    var artwork by remember(item.poster) { mutableStateOf<Drawable?>(null) }
-    var info by remember(item.id) { mutableStateOf(infoCache.get(item.id)) }
-    val pending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-    LaunchedEffect(item.poster) {
-        while (SystemClock.uptimeMillis() - lastMove < 110) delay(65)
-        val request = ImageRequest.Builder(context).data(item.poster).size(288, 162)
-            .allowRgb565(true).build()
-        artwork = context.imageLoader.execute(request).drawable
-    }
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true } }
-    Canvas(modifier.width(214.dp).height(156.dp)
+    PosterArt(item, modifier.width(214.dp)
         .semantics { contentDescription = item.title; semanticClick { onClick(); true } }
         .onFocusChanged {
             focused = it.isFocused
-            pending[0]?.cancel()
-            if (focused) {
-                lastMove = SystemClock.uptimeMillis()
-                if (info == null) pending[0] = scope.launch {
-                    delay(480)
-                    try {
-                        val d = KynovueApi.getTitleDetail(item.id)
-                        infoCache.put(item.id, d)
-                        info = d
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                        // Keep catalog metadata offline.
-                    }
-                }
-            }
+            if (focused) lastMove = SystemClock.uptimeMillis()
         }
         .onKeyEvent {
             if (it.key != Key.DirectionCenter && it.key != Key.Enter && it.key != Key.NumPadEnter) false
             else { if (it.type == KeyEventType.KeyUp) onClick(); true }
-        }.focusable()) {
+        }.focusable(), focused)
+}
+
+@Composable
+private fun PosterArt(item: KvTitle, modifier: Modifier, focused: Boolean) {
+    val context = LocalContext.current
+    var artwork by remember(item.poster) { mutableStateOf<Drawable?>(null) }
+    var info by remember(item.id) { mutableStateOf(infoCache.get(item.id)) }
+    LaunchedEffect(item.poster) {
+        while (SystemClock.uptimeMillis() - lastMove < 120) delay(65)
+        val request = ImageRequest.Builder(context).data(item.poster).size(288, 162)
+            .allowRgb565(true).build()
+        artwork = context.imageLoader.execute(request).drawable
+    }
+    if (focused && info == null) LaunchedEffect(item.id) {
+        delay(480)
+        try {
+            val d = KynovueApi.getTitleDetail(item.id)
+            infoCache.put(item.id, d)
+            info = d
+        } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            // Keep catalog metadata when the detail endpoint is unavailable.
+        }
+    }
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true } }
+    Canvas(modifier.height(156.dp)) {
         val w = size.width
         val h = size.height
         val bottom = 120.dp.toPx()

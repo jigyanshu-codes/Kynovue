@@ -96,6 +96,11 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_ENDED) {
+                    player.pause()
+                    showControls = true
+                    selected = 0
+                }
             }
             override fun onTracksChanged(value: Tracks) { tracks = value }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -128,7 +133,13 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                         "Referer" to "${KynovueApi.BASE_URL}/"
                     )
                 )
-            val subConfigs = s.subtitles.take(8).map { sub ->
+            val subConfigs = s.subtitles.distinctBy { it.url }.sortedBy {
+                when {
+                    it.label.contains("English", true) -> 0
+                    it.label.contains("Hindi", true) -> 1
+                    else -> 2
+                }
+            }.map { sub ->
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                     .setMimeType(MimeTypes.TEXT_VTT)
                     .setLabel(sub.label)
@@ -167,7 +178,7 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
     }
     val action = actions[selected].first
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-    val choices = remember(menu, tracks, speed) {
+    val choices by remember { derivedStateOf {
         buildList<Pair<String, () -> Unit>> {
             fun selectTrack(group: Tracks.Group, i: Int) {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -213,7 +224,7 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 }
             }
         }
-    }
+    } }
     LaunchedEffect(player) {
         while (true) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
@@ -308,19 +319,20 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
             if (vertical < 0) seeking = true
             if (vertical > 0) showControls = false
             selected = (selected + direction).coerceIn(0, actions.lastIndex)
-            if (ok) when (action) {
+            val current = actions[selected].first
+            if (ok) when (current) {
                 "Play", "Pause" -> toggle()
                 "Back 10 seconds" -> seek(-10000)
                 "Forward 10 seconds" -> seek(10000)
                 "Next episode" -> next?.let(onEpisode)
                 "Back" -> onBack()
                 else -> {
-                    cursor = when (action) {
+                    cursor = when (current) {
                         "Speed" -> speeds.indexOf(speed).coerceAtLeast(0)
                         "Episodes" -> index.coerceAtLeast(0)
                         else -> 0
                     }
-                    menu = action
+                    menu = current
                 }
             }
         }
@@ -350,7 +362,9 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 }
             }
         } else if (showControls && menu.isEmpty()) {
-            val title = fallbackTitle.ifBlank { stream?.title.orEmpty() }
+            val title = if (index >= 0 && detail?.title == fallbackTitle)
+                "$fallbackTitle  •  E${episodes[index].ep}  ${episodes[index].title}"
+            else fallbackTitle.ifBlank { stream?.title.orEmpty() }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDA000000), Color(0xFA000000))))
                 .padding(start = 42.dp, end = 42.dp, top = 70.dp, bottom = 24.dp)) {

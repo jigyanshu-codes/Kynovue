@@ -43,6 +43,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import coil.request.ImageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -84,12 +92,14 @@ private val BtnSecondaryBg = Color(0xCC2C2C32)
 
 // TV defaults pivot each focused item toward the top, even inside the hero.
 @OptIn(ExperimentalFoundationApi::class)
-private object EdgeScroll : BringIntoViewSpec {
+private class EdgeScroll(val leading: Float = 12f, val trailing: Float = 12f) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val inset = minOf(12f, (containerSize - size).coerceAtLeast(0f) / 2)
+        val available = (containerSize - size).coerceAtLeast(0f) / 2
+        val start = minOf(leading, available)
+        val end = minOf(trailing, available)
         return when {
-            offset < inset -> offset - inset
-            offset + size > containerSize - inset -> offset + size - containerSize + inset
+            offset < start -> offset - start
+            offset + size > containerSize - end -> offset + size - containerSize + inset
             else -> 0f
         }
     }
@@ -124,13 +134,17 @@ class MainActivity : ComponentActivity() {
                 saved.removeState("detail")
                 screen = TvScreen.Detail(id)
             }
-            CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeScroll) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides remember { EdgeScroll() }) {
                 Box(Modifier.fillMaxSize().background(BgCanvas)) {
                     when (val s = screen) {
                         TvScreen.Home -> saved.SaveableStateProvider("home") {
-                            HomeScreen(state, { screen = TvScreen.Search }, ::openDetail) { id, parent, title ->
-                                openDetail(parent)
-                                screen = TvScreen.Player(id, parent, title)
+                            // Reserve room above a focused card for its shelf heading.
+                            val gutter = with(LocalDensity.current) { 48.dp.toPx() }
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides remember(gutter) { EdgeScroll(gutter) }) {
+                                HomeScreen(state, { screen = TvScreen.Search }, ::openDetail) { id, parent, title ->
+                                    openDetail(parent)
+                                    screen = TvScreen.Player(id, parent, title)
+                                }
                             }
                         }
                         TvScreen.Search -> saved.SaveableStateProvider("search") {
@@ -173,7 +187,6 @@ fun TvActionButton(
     var focused by remember { mutableStateOf(false) }
     val container = if (primary) Color.White else BtnSecondaryBg
     val fgColor = if (primary || focused) Color.Black else Color.White
-    val focusedBorderColor = if (primary) AccentRed else Color.White
 
     Surface(
         onClick = onClick,
@@ -186,7 +199,7 @@ fun TvActionButton(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.5.dp, focusedBorderColor), shape = RoundedCornerShape(4.dp))
+            focusedBorder = Border(BorderStroke(2.5.dp, AccentRed), shape = RoundedCornerShape(4.dp))
         ),
         modifier = modifier
             .height(42.dp)
@@ -552,6 +565,16 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val q = query.trim()
+    val results = if (q.isEmpty()) picks else state.searchResults
+    val focus = LocalFocusManager.current
+    var submit by remember(q) { mutableStateOf(false) }
+    // Let the grid attach before moving focus after an IME submission.
+    LaunchedEffect(submit, results, failed, loading) {
+        if (submit && (results.isNotEmpty() || failed || !loading)) {
+            if (results.isNotEmpty() && focused) focus.moveFocus(FocusDirection.Next)
+            submit = false
+        }
+    }
     BackHandler { onBack() }
     LaunchedEffect(q) {
         failed = false
@@ -581,8 +604,23 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
                 textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
                 cursorBrush = SolidColor(Color.White),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboard?.hide()
+                    submit = true
+                }),
                 modifier = initialFocus(target == "") { target = null }.weight(1f).height(42.dp)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionDown -> {
+                                keyboard?.hide()
+                                submit = true
+                                true
+                            }
+                            Key.DirectionLeft -> focus.moveFocus(FocusDirection.Previous)
+                            else -> false
+                        }
+                    }
                     .background(CardBg, RoundedCornerShape(4.dp))
                     .border(2.dp, if (focused) AccentRed else MutedText, RoundedCornerShape(4.dp)),
                 decorationBox = { input ->
@@ -598,7 +636,6 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
                 }
             )
         }
-        val results = if (q.isEmpty()) picks else state.searchResults
         val heading = when {
             q.isEmpty() -> "Popular & new movies"
             loading -> "Searching…"

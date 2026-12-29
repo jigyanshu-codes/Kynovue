@@ -827,9 +827,10 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
             else -> "Search results"
         }
         Text(heading, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 24.dp, bottom = 14.dp))
+            modifier = Modifier.padding(top = 24.dp, bottom = 7.dp))
         key(q) {
             LazyVerticalGrid(columns = GridCells.Fixed(4),
+                contentPadding = PaddingValues(vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(results, key = { it.id }) { item ->

@@ -409,18 +409,45 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 }
             }
         }
+        val currentEpisode = episodes.getOrNull(index)
+        if (showControls && menu.isEmpty() && currentEpisode != null && errorMsg == null &&
+            (seeking || action == "Next episode" || action == "Episodes")) {
+            val preview = if (!seeking && action == "Next episode") next ?: currentEpisode else currentEpisode
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 138.dp)
+                .width(195.dp).background(Color(0xF5111115), RoundedCornerShape(12.dp)).padding(8.dp)) {
+                EpisodeStill(preview, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                Text(if (seeking) "E${preview.ep}   •   ${fmtTime(positionMs)}" else "E${preview.ep}   ${preview.title}",
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (menu.isNotEmpty()) {
-            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(354.dp)
+            val episodeMenu = menu == "Episodes"
+            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (episodeMenu) 424.dp else 354.dp)
                 .background(Color(0xF8101012)).padding(28.dp), verticalArrangement = Arrangement.Center) {
                 Text(menu, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 24.sp)
                 Spacer(Modifier.height(18.dp))
-                val start = (cursor - 3).coerceIn(0, (choices.size - 7).coerceAtLeast(0))
-                choices.drop(start).take(7).forEachIndexed { i, option ->
+                val count = if (episodeMenu) 5 else 7
+                val start = (cursor - count / 2).coerceIn(0, (choices.size - count).coerceAtLeast(0))
+                choices.drop(start).take(count).forEachIndexed { i, option ->
                     val active = start + i == cursor
-                    Text(option.first, modifier = Modifier.fillMaxWidth().background(
-                        if (active) Color.White else Color.Transparent, RoundedCornerShape(4.dp)).padding(13.dp),
-                        color = if (active) Color.Black else Color.White, fontSize = 16.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    val color = if (active) Color.Black else Color.White
+                    Row(Modifier.fillMaxWidth().background(
+                        if (active) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
+                        .padding(if (episodeMenu) 8.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (episodeMenu) {
+                            EpisodeStill(episodes[start + i], Modifier.width(103.dp))
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(option.first, color = color, fontSize = 16.sp,
+                                maxLines = if (episodeMenu) 2 else 1,
+                                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            if (episodeMenu) Text(episodes[start + i].runtime,
+                                color = color.copy(alpha = .8f), fontSize = 13.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("↑ ↓  Choose      OK  Select      ←  Close", color = Color.LightGray, fontSize = 13.sp)

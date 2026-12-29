@@ -60,6 +60,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick as semanticClick
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.Image
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.core.content.res.ResourcesCompat
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
@@ -95,11 +105,19 @@ sealed class TvScreen {
     data class Player(val playId: String, val returnId: String, val title: String = "") : TvScreen()
 }
 
+private val NetflixSans = FontFamily(
+    Font(R.font.netflix_sans_300, FontWeight.Light),
+    Font(R.font.netflix_sans_400, FontWeight.Normal),
+    Font(R.font.netflix_sans_500, FontWeight.Medium),
+    Font(R.font.netflix_sans_700, FontWeight.Bold),
+    Font(R.font.netflix_sans_900, FontWeight.Black)
+)
+
 private val BgCanvas = Color(0xFF09090B)
 private val CardBg = Color(0xFF141418)
 private val AccentRed = Color(0xFFE50914)
 private val MutedText = Color(0xFFA1A1AA)
-private val BtnSecondaryBg = Color(0xCC2C2C32)
+private val BtnSecondaryBg = Color(0xE334343A)
 
 // TV defaults pivot each focused item toward the top, even inside the hero.
 @OptIn(ExperimentalFoundationApi::class)
@@ -147,7 +165,10 @@ class MainActivity : ComponentActivity() {
                 saved.removeState("detail")
                 screen = TvScreen.Detail(id)
             }
-            CompositionLocalProvider(LocalBringIntoViewSpec provides remember { EdgeScroll() }) {
+            CompositionLocalProvider(
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = NetflixSans),
+                LocalBringIntoViewSpec provides remember { EdgeScroll() }
+            ) {
                 Box(Modifier.fillMaxSize().background(BgCanvas)) {
                     when (val s = screen) {
                         TvScreen.Home -> saved.SaveableStateProvider("home") {
@@ -208,16 +229,16 @@ fun TvActionButton(
 
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(11.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = container,
             contentColor = fgColor,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.045f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.5.dp, AccentRed), shape = RoundedCornerShape(4.dp))
+            focusedBorder = Border(BorderStroke(2.5.dp, AccentRed), shape = RoundedCornerShape(11.dp))
         ),
         modifier = modifier
             .height(42.dp)
@@ -229,7 +250,14 @@ fun TvActionButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(20.dp))
+                val asset = when (icon) {
+                    Icons.Rounded.PlayArrow -> R.drawable.kv_play
+                    Icons.Rounded.Info -> R.drawable.kv_info
+                    Icons.Rounded.ArrowBack -> R.drawable.kv_back
+                    else -> null
+                }
+                if (asset != null) Icon(painterResource(asset), null, Modifier.size(19.dp), tint = fgColor)
+                else Icon(icon, null, Modifier.size(20.dp), tint = fgColor)
             }
             Text(
                 text = label,
@@ -260,7 +288,7 @@ fun TvNavTab(
 
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) Color(0x30FFFFFF) else Color.Transparent,
             contentColor = fgColor,
@@ -269,7 +297,7 @@ fun TvNavTab(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, AccentRed), shape = RoundedCornerShape(6.dp))
+            focusedBorder = Border(BorderStroke(2.dp, AccentRed), shape = RoundedCornerShape(12.dp))
         ),
         modifier = modifier.onFocusChanged { focused = it.isFocused }
     ) {
@@ -279,7 +307,7 @@ fun TvNavTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.kv_search), null, Modifier.size(17.dp), tint = fgColor)
             }
             Text(
                 text = label,
@@ -359,11 +387,10 @@ private fun HomeScreen(
     val heroDesc = featuredDetail?.desc?.ifBlank { data.featured?.desc } ?: data.featured?.desc.orEmpty()
     val heroType = featuredDetail?.type ?: data.featured?.type ?: "m"
     val heroMeta = listOfNotNull(
-        featuredDetail?.match?.takeIf { it.isNotBlank() },
         featuredDetail?.year?.ifBlank { data.featured?.year }?.takeIf { !it.isNullOrBlank() },
         featuredDetail?.ua?.takeIf { it.isNotBlank() },
         featuredDetail?.runtime?.takeIf { it.isNotBlank() },
-        featuredDetail?.genre?.takeIf { it.isNotBlank() }
+        featuredDetail?.genre?.substringBefore(",")?.takeIf { it.isNotBlank() }
     ).joinToString("  •  ")
     val heroPlayId = if (heroType == "t" && !featuredDetail?.episodes.isNullOrEmpty()) {
         featuredDetail.episodes.first().id
@@ -413,14 +440,8 @@ private fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "KYNOVUE",
-                        color = AccentRed,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.5.sp,
-                        modifier = Modifier.padding(end = 20.dp)
-                    )
+                    Image(painterResource(R.drawable.kv_wordmark), "Kynovue",
+                        Modifier.padding(end = 22.dp).width(119.dp).height(31.dp))
                     TvNavTab(modifier = initialFocus(data.featured == null && target == "play") { target = null }, label = "Home", selected = activeFilter == "all", onClick = { activeFilter = "all" })
                     TvNavTab(label = "Shows", selected = activeFilter == "t", onClick = { activeFilter = "t" })
                     TvNavTab(label = "Movies", selected = activeFilter == "m", onClick = { activeFilter = "m" })
@@ -441,7 +462,7 @@ private fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("K", color = AccentRed, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                            Image(painterResource(R.drawable.kv_mark), null, Modifier.height(18.dp).width(15.dp))
                             Text(
                                 text = if (heroType == "t") "SERIES" else "FILM",
                                 color = Color(0xFFD4D4D8),
@@ -451,17 +472,15 @@ private fun HomeScreen(
                             )
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = heroTitle,
-                            color = Color.White,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            lineHeight = 40.sp
-                        )
+                        TitleLogo(featuredDetail?.logo?.ifBlank { feat.logo } ?: feat.logo, heroTitle)
                         if (heroMeta.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text(heroMeta, color = Color(0xFFD4D4D8), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val match = featuredDetail?.match.orEmpty()
+                                if (match.isNotBlank()) Text(match, color = Color(0xFF67ECA0), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(heroMeta, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         if (heroDesc.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
@@ -613,45 +632,97 @@ private fun PosterArt(item: KvTitle, modifier: Modifier, focused: Boolean) {
             // Keep catalog metadata when the detail endpoint is unavailable.
         }
     }
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true } }
-    Canvas(modifier.height(156.dp)) {
+    // Animate only after a dwell. No layout or focus bounds change as the card lifts.
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            delay(270)
+            lift.animateTo(1f, tween(145))
+        } else lift.snapTo(0f)
+    }
+    val paint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = ResourcesCompat.getFont(context, R.font.netflix_sans_700) }
+    }
+    val clipPath = remember { android.graphics.Path() }
+    val layer = if (!focused) Modifier else Modifier.graphicsLayer {
+        scaleX = 1f + .052f * lift.value
+        scaleY = scaleX
+    }
+    Canvas(modifier.height(156.dp).then(layer)) {
         val w = size.width
         val h = size.height
         val bottom = 120.dp.toPx()
         val pad = 10.dp.toPx()
-        val active = focused
-        drawRect(CardBg)
+        val radius = 10.dp.toPx()
         drawIntoCanvas { canvas ->
             val c = canvas.nativeCanvas
+            c.save()
+            clipPath.rewind()
+            clipPath.addRoundRect(0f, 0f, w, h, radius, radius, android.graphics.Path.Direction.CW)
+            c.clipPath(clipPath)
+            c.drawColor(0xFF19191F.toInt())
             artwork?.let {
                 it.setBounds(0, 0, w.toInt(), bottom.toInt())
                 it.draw(c)
             }
-            if (active) {
-                paint.color = 0xEE09090B.toInt()
-                c.drawRect(0f, bottom - 27.dp.toPx(), w, bottom, paint)
+            fun line(value: String, x: Float, y: Float) {
+                val n = paint.breakText(value, true, w - pad - x, null)
+                c.drawText(if (n >= value.length) value else value.take((n - 2).coerceAtLeast(0)) + "…", x, y, paint)
+            }
+            if (focused) {
+                val more = listOf(info?.runtime.orEmpty().ifBlank { item.runtime },
+                    info?.genre.orEmpty().substringBefore(",")).filter { it.isNotBlank() }.joinToString("  •  ")
+                val reveal = if (more.isEmpty()) 0f else 18.dp.toPx() * lift.value
+                paint.color = 0xF0101015.toInt()
+                c.drawRect(0f, bottom - 28.dp.toPx() - reveal, w, bottom, paint)
+                val y = bottom - 9.dp.toPx() - reveal
                 paint.textSize = 12.sp.toPx()
                 val match = info?.match.orEmpty()
-                paint.color = 0xFF57E889.toInt()
-                c.drawText(match, pad, bottom - 9.dp.toPx(), paint)
+                paint.color = 0xFF67ECA0.toInt()
+                c.drawText(match, pad, y, paint)
                 val x = pad + if (match.isBlank()) 0f else paint.measureText(match) + pad
                 paint.color = android.graphics.Color.WHITE
-                val meta = listOf(item.year.ifBlank { info?.year.orEmpty() }, item.ua.ifBlank { info?.ua.orEmpty() })
-                    .filter { it.isNotBlank() }.joinToString("   ")
-                c.drawText(meta, x, bottom - 9.dp.toPx(), paint)
+                line(listOf(item.year.ifBlank { info?.year.orEmpty() }, item.ua.ifBlank { info?.ua.orEmpty() })
+                    .filter { it.isNotBlank() }.joinToString("   "), x, y)
+                if (reveal > 14.dp.toPx()) {
+                    paint.color = 0xFFCBCBD2.toInt()
+                    line(more, pad, bottom - 9.dp.toPx())
+                }
+                paint.color = android.graphics.Color.WHITE
                 c.drawRect(0f, bottom, w, h, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 4.dp.toPx()
-                c.drawRect(0f, 0f, w, h, paint)
+                c.drawRoundRect(0f, 0f, w, h, radius, radius, paint)
                 paint.style = Paint.Style.FILL
             }
-            paint.color = if (active) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            paint.color = if (focused) android.graphics.Color.BLACK else android.graphics.Color.WHITE
             paint.textSize = 14.sp.toPx()
-            val n = paint.breakText(item.title, true, w - 2 * pad, null)
-            c.drawText(if (n == item.title.length) item.title else item.title.take((n - 2).coerceAtLeast(0)) + "…",
-                pad, h - 13.dp.toPx(), paint)
+            line(item.title, pad, h - 13.dp.toPx())
+            c.restore()
         }
     }
+}
+
+@Composable
+private fun TitleLogo(url: String, title: String) {
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(Modifier.widthIn(max = 355.dp).height(78.dp), contentAlignment = Alignment.CenterStart) {
+        if (!loaded) Text(title, color = Color.White, fontSize = 35.sp, fontWeight = FontWeight.Black,
+            maxLines = 2, lineHeight = 38.sp, overflow = TextOverflow.Ellipsis)
+        if (url.isNotBlank()) AsyncImage(model = url, contentDescription = title,
+            contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+            onSuccess = { loaded = true }, onError = { loaded = false },
+            modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+fun EpisodeStill(ep: KvEpisode, modifier: Modifier) {
+    var fallback by remember(ep.id) { mutableStateOf(false) }
+    val url = if (fallback) "https://imgcdn.kim/poster/341/${ep.id}.jpg" else ep.thumbnail
+    AsyncImage(model = url, contentDescription = ep.title, contentScale = ContentScale.Crop,
+        onError = { fallback = true },
+        modifier = modifier.aspectRatio(16f / 9).clip(RoundedCornerShape(7.dp)).background(CardBg))
 }
 
 private fun suggestions(rows: List<KvRow>): List<KvTitle> {
@@ -714,7 +785,7 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
                 },
                 interactionSource = interactions,
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                textStyle = TextStyle(fontFamily = NetflixSans, color = Color.White, fontSize = 16.sp),
                 cursorBrush = SolidColor(Color.White),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -734,12 +805,12 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
                             else -> false
                         }
                     }
-                    .background(CardBg, RoundedCornerShape(4.dp))
-                    .border(2.dp, if (focused) AccentRed else MutedText, RoundedCornerShape(4.dp)),
+                    .background(CardBg, RoundedCornerShape(11.dp))
+                    .border(2.dp, if (focused) AccentRed else MutedText, RoundedCornerShape(11.dp)),
                 decorationBox = { input ->
                     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Search, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.kv_search), null, tint = Color.White, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) Text("Search movies or shows", color = MutedText, fontSize = 16.sp)
@@ -849,8 +920,7 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
                 Text(if (series) "K Y N O V U E   /   SERIES" else "K Y N O V U E   /   FILM",
                     color = Color(0xFFFF5059), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
-                Text(d.title, color = Color.White, fontSize = 36.sp, lineHeight = 39.sp,
-                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TitleLogo(d.logo, d.title)
                 Spacer(Modifier.height(10.dp))
                 val duration = if (d.seasons.size > 1) "${d.seasons.size} seasons" else d.runtime
                 Text(listOf(d.match, d.year, d.ua, duration, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
@@ -939,20 +1009,24 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
 private fun EpisodeCard(ep: KvEpisode, modifier: Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    Column(modifier.fillMaxWidth()
-        .background(if (focused) Color.White else Color(0xFF222227), RoundedCornerShape(6.dp))
+    Row(modifier.fillMaxWidth()
+        .background(if (focused) Color.White else Color(0xFF222227), RoundedCornerShape(12.dp))
         .clickable(interactionSource = source, indication = null, onClick = onClick)
-        .padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${ep.ep}.  ${ep.title}", color = if (focused) Color.Black else Color.White,
-                fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            Text(ep.runtime, color = if (focused) Color.DarkGray else MutedText, fontSize = 13.sp)
-        }
-        if (ep.desc.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(ep.desc, color = if (focused) Color.DarkGray else Color(0xFFCCCCD4),
-                fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        EpisodeStill(ep, Modifier.width(105.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${ep.ep}.  ${ep.title}", color = if (focused) Color.Black else Color.White,
+                    fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                Text(ep.runtime, color = if (focused) Color.DarkGray else MutedText, fontSize = 13.sp)
+            }
+            if (ep.desc.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(ep.desc, color = if (focused) Color.DarkGray else Color(0xFFCCCCD4),
+                    fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

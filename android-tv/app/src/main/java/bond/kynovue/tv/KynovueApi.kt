@@ -25,13 +25,14 @@ data class KvTitle(
     val rating: String = "",
     val desc: String = "",
     val poster: String = "",
+    val logo: String = "",
     val backdrop: String = ""
 )
 
 data class KvRow(val title: String, val items: List<KvTitle>)
 data class KvHome(val featured: KvTitle?, val rows: List<KvRow>)
 data class KvSeason(val id: String, val number: String, val epCount: String)
-data class KvEpisode(val id: String, val ep: String, val title: String, val runtime: String, val desc: String)
+data class KvEpisode(val id: String, val ep: String, val title: String, val runtime: String, val desc: String, val thumbnail: String)
 data class KvDetail(
     val id: String,
     val title: String,
@@ -43,6 +44,7 @@ data class KvDetail(
     val cast: String,
     val match: String,
     val desc: String,
+    val logo: String,
     val backdrop: String,
     val seasons: List<KvSeason>,
     val episodes: List<KvEpisode>
@@ -173,6 +175,7 @@ object KynovueApi {
             rating = o.optString("rating"),
             desc = o.optString("desc"),
             poster = absoluteUrl(rawPoster),
+            logo = absoluteUrl(o.optString("logo").takeUnless { it == "null" }),
             backdrop = absoluteUrl(rawBack)
         )
     }
@@ -248,6 +251,7 @@ object KynovueApi {
             cast = o.optString("cast"),
             match = o.optString("match"),
             desc = o.optString("desc").ifBlank { o.optString("m_desc") },
+            logo = absoluteUrl(o.optString("logo").takeUnless { it == "null" }),
             backdrop = absoluteUrl(rawBack),
             seasons = seasons,
             episodes = episodes
@@ -268,7 +272,10 @@ object KynovueApi {
                     ep = e.optString("ep"),
                     title = e.optString("t").ifBlank { "Episode ${e.optString("ep")}" },
                     runtime = e.optString("time"),
-                    desc = e.optString("ep_desc")
+                    desc = e.optString("ep_desc"),
+                    thumbnail = absoluteUrl(listOf("img", "thumb", "thumbnail").map { e.optString(it) }
+                        .firstOrNull { it.isNotBlank() && it != "null" }
+                        ?: "https://imgcdn.kim/epimg/150/${enc(e.optString("id"))}.jpg")
                 )
             )
         }

@@ -99,7 +99,7 @@ private class EdgeScroll(val leading: Float = 12f, val trailing: Float = 12f) : 
         val end = minOf(trailing, available)
         return when {
             offset < start -> offset - start
-            offset + size > containerSize - end -> offset + size - containerSize + inset
+            offset + size > containerSize - end -> offset + size - containerSize + end
             else -> 0f
         }
     }

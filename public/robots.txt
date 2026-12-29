@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /player
+Disallow: /blocked
+Disallow: /setup
+Disallow: /maintenance
+
+Sitemap: https://kynovue.bond/sitemap.xml

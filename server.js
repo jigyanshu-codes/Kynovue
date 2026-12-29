@@ -507,6 +507,21 @@ app.get('/setup', (_req, res) => {
 app.get('/blocked', (_req, res) => {
   res.sendFile(path.join(STATIC_DIR, 'blocked.html'), SEND_FILE_OPTS);
 });
+app.get('/privacy', (_req, res) => {
+  res.sendFile(path.join(STATIC_DIR, 'privacy.html'), SEND_FILE_OPTS);
+});
+app.get('/terms', (_req, res) => {
+  res.sendFile(path.join(STATIC_DIR, 'terms.html'), SEND_FILE_OPTS);
+});
+app.get('/contact', (_req, res) => {
+  res.sendFile(path.join(STATIC_DIR, 'contact.html'), SEND_FILE_OPTS);
+});
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').sendFile(path.join(STATIC_DIR, 'robots.txt'), SEND_FILE_OPTS);
+});
+app.get('/sitemap.xml', (_req, res) => {
+  res.type('application/xml').sendFile(path.join(STATIC_DIR, 'sitemap.xml'), SEND_FILE_OPTS);
+});
 app.get('/favicon.ico', (_req, res) => res.sendFile(path.join(STATIC_DIR, 'img', 'logo.svg'), SEND_FILE_OPTS));
 
 // ─── Localhost-only CLI player tracker & remote control ───────────────────
@@ -859,24 +874,40 @@ function escapeRegExp(s) {
 }
 
 function scoreSearchResult(title, qNorm, qTokens) {
-  const tNorm = normalizeSearchText(title);
+  const raw = String(title || '');
+  const tNorm = normalizeSearchText(raw);
   if (!tNorm || !qNorm) return 0;
-  if (tNorm === qNorm) return 1000;
+  let score = 0;
   const wordBoundaryRe = new RegExp(`(?:^|\\s)${escapeRegExp(qNorm)}(?:\\s|$)`);
-  if (tNorm.startsWith(`${qNorm} `)) return 860;
-  if (wordBoundaryRe.test(tNorm)) return 680;
-  if (tNorm.startsWith(qNorm)) {
+  if (tNorm === qNorm) {
+    score = 1000;
+  } else if (tNorm.startsWith(`${qNorm} `)) {
+    score = 860;
+  } else if (wordBoundaryRe.test(tNorm)) {
+    score = 680;
+  } else if (tNorm.startsWith(qNorm)) {
     // Penalize short prefix collisions like "it" -> "itihaas" below whole-word matches
-    return qNorm.length <= 2 ? 220 : 620;
+    score = qNorm.length <= 2 ? 220 : 620;
+  } else {
+    const tTokens = tNorm.split(' ');
+    const allWhole = qTokens.every((qt) => tTokens.includes(qt));
+    if (allWhole) {
+      score = 520;
+    } else if (qNorm.length > 2 && qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)))) {
+      score = 360;
+    } else if (tNorm.includes(qNorm)) {
+      // Mid-word substring (e.g. "it" in "titipo" or "little") — very low priority
+      score = qNorm.length <= 3 ? 10 : 120;
+    } else {
+      return 0;
+    }
   }
-  const tTokens = tNorm.split(' ');
-  const allWhole = qTokens.every((qt) => tTokens.includes(qt));
-  if (allWhole) return 520;
-  const allPrefix = qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)));
-  if (allPrefix && qNorm.length > 2) return 360;
-  // Mid-word substring (e.g. "it" in "titipo" or "little") — very low priority
-  if (tNorm.includes(qNorm)) return qNorm.length <= 3 ? 10 : 120;
-  return 0;
+
+  // Global flagship boost: shorter base title beats spin-offs, making-of docs, specials & subtitles
+  const brevityBonus = Math.max(0, 60 - tNorm.length);
+  const isSpinoffOrExtra = /\b(making|in conversation|conversation|fireplace|behind the scenes|afterparty|unfiltered|explained|the challenge|challenge|recap|unleashed|making of|cast)\b/i.test(raw);
+  const hasSubtitleColon = raw.includes(':');
+  return score + brevityBonus - (isSpinoffOrExtra ? 120 : 0) - (hasSubtitleColon ? 35 : 0);
 }
 
 function rankAndFilterSearch(items, q) {

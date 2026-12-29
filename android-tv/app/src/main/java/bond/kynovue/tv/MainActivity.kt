@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusDirection
@@ -153,11 +154,33 @@ internal fun Modifier.enterPanel(): Modifier {
 
 private data class DetailVisit(val detail: KvDetail, val season: String?, val episode: String?, val focus: String)
 
+// Match the website's priority rows, candidate cap and shuffled ten-title spotlight.
+private fun liveSpotlights(catalog: KvHome, filter: String): List<KvTitle> {
+    val priority = Regex("top 10|trending|popular|new on|only on|blockbuster", RegexOption.IGNORE_CASE)
+    val rows = catalog.rows.filterNot { it.title.startsWith("continue watching", ignoreCase = true) }
+    val candidates = (rows.filter { priority.containsMatchIn(it.title) } + rows).asSequence()
+        .flatMap { it.items.asSequence() }
+        .filter { it.id.isNotBlank() && !it.id.startsWith("tmdb-") && (filter == "all" || it.type == filter) }
+        .distinctBy { it.id }.take(28).toList().shuffled().take(10)
+    return candidates.ifEmpty { listOfNotNull(catalog.featured) }
+}
+
+private class Spotlight(val filter: String, val items: List<KvTitle>) {
+    var index by mutableIntStateOf(0)
+    var requested by mutableIntStateOf(0)
+    fun step(delta: Int) {
+        if (items.size > 1) requested = (requested + delta + items.size) % items.size
+    }
+}
+
 private class BrowseState {
     val visits = mutableListOf<DetailVisit>()
     var relatedFocus: String? = null
     var home by mutableStateOf<KvHome?>(null)
     var featured by mutableStateOf<KvDetail?>(null)
+    var spotlight: Spotlight? = null
+    var liveCatalog: KvHome? = null
+    var catalogTime = 0L
     var searchResults by mutableStateOf<List<KvTitle>>(emptyList())
     var homeTarget = "play"
     var searchTarget = ""
@@ -367,7 +390,6 @@ private fun HomeScreen(
     onQuickPlay: (String, String, String) -> Unit
 ) {
     val home = state.home
-    val featuredDetail = state.featured
     var activeFilter by rememberSaveable { mutableStateOf("all") }
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -381,9 +403,9 @@ private fun HomeScreen(
     }
     LaunchedEffect(retry) {
         try {
-            if (home == null) state.home = KynovueApi.getHome()
-            state.home?.featured?.id?.let {
-                if (state.featured == null) state.featured = runCatching { KynovueApi.getTitleDetail(it) }.getOrNull()
+            if (home == null) {
+                state.home = KynovueApi.getHome()
+                state.catalogTime = SystemClock.elapsedRealtime()
             }
         } catch (e: CancellationException) {
             throw e
@@ -421,12 +443,87 @@ private fun HomeScreen(
         }
     }
 
-    val heroTitle = featuredDetail?.title ?: data.featured?.title.orEmpty()
-    val heroBack = featuredDetail?.backdrop?.ifBlank { data.featured?.backdrop } ?: data.featured?.backdrop.orEmpty()
-    val heroDesc = featuredDetail?.desc?.ifBlank { data.featured?.desc } ?: data.featured?.desc.orEmpty()
-    val heroType = featuredDetail?.type ?: data.featured?.type ?: "m"
+    val context = LocalContext.current
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
+    val visible = atTop && LocalWindowInfo.current.isWindowFocused
+    var rotation by remember(activeFilter) {
+        mutableStateOf(state.spotlight?.takeIf { it.filter == activeFilter }
+            ?: Spotlight(activeFilter, liveSpotlights(state.liveCatalog ?: data, activeFilter)))
+    }
+    SideEffect { state.spotlight = rotation }
+    var interaction by remember { mutableIntStateOf(0) }
+    val slide = rotation.items.getOrNull(rotation.index)
+    val featuredDetail = state.featured?.takeIf { it.id == slide?.id }
+
+    suspend fun detailsFor(item: KvTitle): KvDetail? {
+        infoCache.get(item.id)?.let { return it }
+        return try {
+            KynovueApi.getTitleDetail(item.id).also { infoCache.put(item.id, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Catalog artwork and metadata remain usable when enrichment fails.
+        }
+    }
+
+    // Refresh the spotlight source without moving the viewer's browsing shelves.
+    LaunchedEffect(visible, activeFilter) {
+        while (visible) {
+            delay((300_000L - (SystemClock.elapsedRealtime() - state.catalogTime)).coerceAtLeast(0L))
+            try {
+                val fresh = KynovueApi.getHome()
+                val picks = liveSpotlights(fresh, activeFilter)
+                if (picks.isNotEmpty()) {
+                    state.liveCatalog = fresh
+                    rotation = Spotlight(activeFilter, picks)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the last successful rotation.
+            }
+            state.catalogTime = SystemClock.elapsedRealtime()
+        }
+    }
+    LaunchedEffect(rotation, rotation.requested, visible) {
+        if (!visible) return@LaunchedEffect
+        val next = rotation.requested
+        val item = rotation.items.getOrNull(next) ?: return@LaunchedEffect
+        val detail = detailsFor(item)
+        // Commit the displayed title and both action targets together.
+        state.featured = detail
+        rotation.index = next
+    }
+    LaunchedEffect(rotation, rotation.index, rotation.requested, visible, interaction) {
+        if (!visible || rotation.items.size < 2 || rotation.index != rotation.requested) return@LaunchedEffect
+        val next = rotation.items[(rotation.index + 1) % rotation.items.size]
+        launch {
+            delay(1500)
+            val detail = detailsFor(next)
+            val art = detail?.backdrop?.ifBlank { next.backdrop } ?: next.backdrop
+            val logo = detail?.logo?.ifBlank { next.logo } ?: next.logo
+            for (url in listOf(art, logo).filter { it.isNotBlank() }) {
+                val width = if (url == art) 1280 else 500
+                context.imageLoader.execute(ImageRequest.Builder(context).data(url)
+                    .size(width, if (url == art) 720 else 250).build())
+            }
+        }
+        delay(7500)
+        rotation.step(1)
+    }
+    fun Modifier.cycleOn(key: Key, delta: Int) = onPreviewKeyEvent { event ->
+        if (event.key != key || rotation.items.size < 2) false else {
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) rotation.step(delta)
+            true
+        }
+    }
+
+    val heroTitle = featuredDetail?.title ?: slide?.title.orEmpty()
+    val heroBack = featuredDetail?.backdrop?.ifBlank { slide?.backdrop } ?: slide?.backdrop.orEmpty()
+    val heroDesc = featuredDetail?.desc?.ifBlank { slide?.desc } ?: slide?.desc.orEmpty()
+    val heroType = featuredDetail?.type ?: slide?.type ?: "m"
     val heroMeta = listOfNotNull(
-        featuredDetail?.year?.ifBlank { data.featured?.year }?.takeIf { !it.isNullOrBlank() },
+        featuredDetail?.year?.ifBlank { slide?.year }?.takeIf { !it.isNullOrBlank() },
         featuredDetail?.ua?.takeIf { it.isNotBlank() },
         featuredDetail?.runtime?.takeIf { it.isNotBlank() },
         featuredDetail?.genre?.substringBefore(",")?.takeIf { it.isNotBlank() }
@@ -434,12 +531,15 @@ private fun HomeScreen(
     val heroPlayId = if (heroType == "t" && !featuredDetail?.episodes.isNullOrEmpty()) {
         featuredDetail.episodes.first().id
     } else {
-        data.featured?.id.orEmpty()
+        slide?.id.orEmpty()
     }
 
     LazyColumn(
         state = list,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().onPreviewKeyEvent {
+            if (atTop && it.type == KeyEventType.KeyDown) interaction++
+            false
+        },
         contentPadding = PaddingValues(bottom = 52.dp)
     ) {
         item {
@@ -481,7 +581,7 @@ private fun HomeScreen(
                 ) {
                     Image(painterResource(R.drawable.kv_wordmark), "Kynovue",
                         Modifier.padding(end = 22.dp).width(119.dp).height(31.dp))
-                    TvNavTab(modifier = initialFocus(data.featured == null && target == "play") { target = null }, label = "Home", selected = activeFilter == "all", onClick = { activeFilter = "all" })
+                    TvNavTab(modifier = initialFocus(slide == null && target == "play") { target = null }, label = "Home", selected = activeFilter == "all", onClick = { activeFilter = "all" })
                     TvNavTab(label = "Shows", selected = activeFilter == "t", onClick = { activeFilter = "t" })
                     TvNavTab(label = "Movies", selected = activeFilter == "m", onClick = { activeFilter = "m" })
                     Spacer(Modifier.weight(1f))
@@ -489,8 +589,21 @@ private fun HomeScreen(
                         icon = Icons.Rounded.Search, onClick = { state.homeTarget = "search"; onOpenSearch() })
                 }
 
+                if (rotation.items.size > 1) {
+                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 40.dp)
+                        .background(Color(0x77000000), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(rotation.items.size) { n ->
+                            val active = n == rotation.index
+                            Box(Modifier.height(5.dp).width(if (active) 17.dp else 5.dp)
+                                .background(if (active) Color.White else Color(0x70FFFFFF), RoundedCornerShape(3.dp)))
+                        }
+                    }
+                }
+
                 // Cinematic Hero Details
-                data.featured?.let { feat ->
+                slide?.let { feat ->
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -543,13 +656,13 @@ private fun HomeScreen(
                                     if (heroType == "t" && featuredDetail?.episodes.isNullOrEmpty()) onOpenDetail(feat.id)
                                     else onQuickPlay(heroPlayId, feat.id, heroTitle)
                                 },
-                                modifier = heroFocus(initialFocus(target == "play") { target = null })
+                                modifier = heroFocus(initialFocus(target == "play") { target = null }).cycleOn(Key.DirectionLeft, -1)
                             )
                             TvActionButton(
                                 label = "More Info",
                                 primary = false,
                                 icon = Icons.Rounded.Info,
-                                modifier = heroFocus(initialFocus(target == "info") { target = null }),
+                                modifier = heroFocus(initialFocus(target == "info") { target = null }).cycleOn(Key.DirectionRight, 1),
                                 onClick = { state.homeTarget = "info"; onOpenDetail(feat.id) }
                             )
                         }
@@ -999,20 +1112,25 @@ private fun DetailScreen(state: BrowseState, id: String, onRelated: (String) -> 
                         modifier = Modifier.widthIn(max = 520.dp), overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(24.dp))
-                if (!series) {
-                    TvActionButton("Play", { onPlay(d.id, d.title) }, initialFocus(restorePlay),
-                        primary = true, icon = Icons.Rounded.PlayArrow)
-                } else if (entries.isNotEmpty()) {
-                    TvActionButton("Play episode ${entries.first().ep}", {
-                        playEpisode(entries.first())
-                    }, initialFocus(restorePlay && state.seasonId == null)
-                        .focusProperties { if (!relatedOpen && d.seasons.isNotEmpty()) right = menuFocus },
-                        primary = true, icon = Icons.Rounded.PlayArrow)
-                }
-                if (related.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    TvActionButton("More Like This", { relatedOpen = true },
-                        Modifier.focusRequester(relatedButton))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!series) {
+                        TvActionButton("Play", { onPlay(d.id, d.title) }, initialFocus(restorePlay),
+                            primary = true, icon = Icons.Rounded.PlayArrow)
+                    } else if (entries.isNotEmpty()) {
+                        TvActionButton("Play episode ${entries.first().ep}", {
+                            playEpisode(entries.first())
+                        }, initialFocus(restorePlay && state.seasonId == null).focusProperties {
+                            if (related.isNotEmpty()) right = relatedButton
+                            else if (d.seasons.isNotEmpty()) right = menuFocus
+                        }, primary = true, icon = Icons.Rounded.PlayArrow)
+                    }
+                    if (related.isNotEmpty()) {
+                        TvActionButton("More Like This", { relatedOpen = true },
+                            Modifier.focusRequester(relatedButton).focusProperties {
+                                if (series && !relatedOpen && d.seasons.isNotEmpty()) right = menuFocus
+                            })
+                    }
                 }
                 Spacer(Modifier.weight(1f))
             }

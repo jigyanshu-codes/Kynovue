@@ -274,7 +274,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(400.dp)
+                    .height(378.dp)
             ) {
                 if (heroBack.isNotBlank()) {
                     AsyncImage(
@@ -451,8 +451,14 @@ fun SearchScreen(onBack: () -> Unit, onOpenDetail: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    val inputFocus = remember { FocusRequester() }
 
     BackHandler { onBack() }
+
+    LaunchedEffect(Unit) {
+        delay(150)
+        runCatching { inputFocus.requestFocus() }
+    }
 
     LaunchedEffect(query) {
         val q = query.trim()
@@ -483,7 +489,7 @@ fun SearchScreen(onBack: () -> Unit, onOpenDetail: (String) -> Unit) {
                     focusedContainerColor = CardBg,
                     unfocusedContainerColor = CardBg
                 ),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).focusRequester(inputFocus)
             )
         }
         Spacer(Modifier.height(22.dp))

@@ -40,6 +40,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -76,8 +77,17 @@ fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit)
     }
 
     val player = remember {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_000
+            )
+            .build()
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             .build()
     }
 
@@ -151,11 +161,14 @@ fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit)
         }
     }
 
-    LaunchedEffect(showControls, showAudioDialog, isPlaying) {
-        if (showControls && stream != null && !showAudioDialog) {
-            delay(80)
+    LaunchedEffect(stream != null) {
+        if (stream != null && showControls && !showAudioDialog) {
+            delay(100)
             runCatching { playBtnFocus.requestFocus() }
         }
+    }
+
+    LaunchedEffect(showControls, showAudioDialog, isPlaying) {
         if (showControls && !showAudioDialog && isPlaying) {
             delay(5000)
             showControls = false

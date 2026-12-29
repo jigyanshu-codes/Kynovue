@@ -47,7 +47,8 @@ data class KvDetail(
     val logo: String,
     val backdrop: String,
     val seasons: List<KvSeason>,
-    val episodes: List<KvEpisode>
+    val episodes: List<KvEpisode>,
+    val related: List<KvTitle>
 )
 
 data class KvSubtitle(val label: String, val url: String)
@@ -258,7 +259,20 @@ object KynovueApi {
             logo = absoluteUrl(o.optString("logo").takeUnless { it == "null" }),
             backdrop = absoluteUrl(rawBack),
             seasons = seasons,
-            episodes = episodes
+            episodes = episodes,
+            related = buildList {
+                val suggestions = o.optJSONArray("suggest") ?: JSONArray()
+                for (i in 0 until suggestions.length()) {
+                    val entry = suggestions.optJSONObject(i) ?: continue
+                    val other = entry.optString("id")
+                    val title = entry.optString("title")
+                    if (other.isBlank() || other == id || title.isBlank() || title.startsWith("Title #")) continue
+                    add(parseTitle(entry).copy(
+                        poster = absoluteUrl(entry.optString("poster").ifBlank { "https://imgcdn.kim/poster/341/$other.jpg" }),
+                        runtime = entry.optString("t"), desc = entry.optString("d")
+                    ))
+                }
+            }.distinctBy { it.id }
         )
     }
 

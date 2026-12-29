@@ -1,6 +1,15 @@
 package bond.kynovue.tv
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -55,6 +64,9 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
     var cursor by remember { mutableIntStateOf(0) }
     var selected by remember { mutableIntStateOf(0) }
     var timer by remember { mutableIntStateOf(0) }
+    var videoSurface by remember { mutableStateOf<SurfaceView?>(null) }
+    var pendingSeek by remember { mutableStateOf<Long?>(null) }
+    var seekGeneration by remember { mutableIntStateOf(0) }
     var seeking by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(Tracks.EMPTY) }
     var speed by remember { mutableFloatStateOf(1f) }
@@ -227,10 +239,18 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
     } }
     LaunchedEffect(player) {
         while (true) {
-            positionMs = player.currentPosition.coerceAtLeast(0L)
+            if (pendingSeek == null) positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.coerceAtLeast(0L)
             delay(if (showControls) 450 else 1000)
         }
+    }
+    // Coalesce held arrows before asking the HLS player to fetch another segment.
+    LaunchedEffect(pendingSeek, seeking) {
+        val target = pendingSeek ?: return@LaunchedEffect
+        if (seeking) delay(120)
+        player.seekTo(target)
+        pendingSeek = null
+        seekGeneration++
     }
     LaunchedEffect(timer, showControls, menu, isPlaying, isBuffering) {
         if (showControls && menu.isEmpty() && isPlaying && !isBuffering) {
@@ -254,8 +274,12 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
     BackHandler { back() }
     fun seek(delta: Long) {
         if (player.duration <= 0) return
-        positionMs = (player.currentPosition + delta).coerceIn(0L, player.duration)
-        player.seekTo(positionMs)
+        positionMs = ((pendingSeek ?: player.currentPosition) + delta).coerceIn(0L, player.duration)
+        if (seeking) pendingSeek = positionMs else {
+            pendingSeek = null
+            player.seekTo(positionMs)
+            seekGeneration++
+        }
     }
     fun toggle() {
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -343,6 +367,7 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
         AndroidView(factory = { ctx ->
             PlayerView(ctx).apply {
                 this.player = player
+                videoSurface = videoSurfaceView as? SurfaceView
                 useController = false
                 isFocusable = false
                 descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -350,9 +375,9 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
             }
         }, modifier = Modifier.fillMaxSize())
         val currentEpisode = episodes.getOrNull(index)
-        val previewVisible = showControls && menu.isEmpty() && currentEpisode != null && errorMsg == null &&
-            (seeking || action == "Next episode" || action == "Episodes")
-        if (isBuffering && errorMsg == null)
+        val previewVisible = showControls && menu.isEmpty() && errorMsg == null &&
+            (seeking || (currentEpisode != null && (action == "Next episode" || action == "Episodes")))
+        if (isBuffering && !seeking && errorMsg == null)
             CircularProgressIndicator(color = Color(0xFFE50914), modifier = Modifier.align(Alignment.Center).size(44.dp))
         if (errorMsg != null) {
             Text("Playback unavailable   ·   Press OK to go back", color = Color.White, fontSize = 20.sp,
@@ -413,21 +438,28 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 }
             }
         }
-        if (previewVisible && currentEpisode != null) {
-            val preview = if (!seeking && action == "Next episode") next ?: currentEpisode else currentEpisode
+        if (previewVisible && seeking) {
+            BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 206.dp)) {
+                val progress = (positionMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val left = (91.dp + (maxWidth - 182.dp) * progress - 91.dp)
+                    .coerceIn(16.dp, (maxWidth - 198.dp).coerceAtLeast(16.dp))
+                SeekFrame(videoSurface, positionMs, seekGeneration, pendingSeek != null || isBuffering,
+                    Modifier.offset(x = left))
+            }
+        } else if (previewVisible && currentEpisode != null) {
+            val preview = if (action == "Next episode") next ?: currentEpisode else currentEpisode
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 138.dp)
-                .width(195.dp).background(Color(0xF5111115), RoundedCornerShape(12.dp)).padding(8.dp)) {
+                .width(195.dp).glassPanel().padding(8.dp)) {
                 EpisodeStill(preview, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                Text(if (seeking) "E${preview.ep}   •   ${fmtTime(positionMs)}" else "E${preview.ep}   ${preview.title}",
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("E${preview.ep}   ${preview.title}", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (menu.isNotEmpty()) {
             val episodeMenu = menu == "Episodes"
             Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (episodeMenu) 424.dp else 354.dp)
-                .background(Color(0xF8101012)).padding(28.dp), verticalArrangement = Arrangement.Center) {
+                .enterPanel().glassPanel().padding(28.dp), verticalArrangement = Arrangement.Center) {
                 Text(menu, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 24.sp)
                 Spacer(Modifier.height(18.dp))
                 val count = if (episodeMenu) 5 else 7
@@ -455,6 +487,48 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 Text("↑ ↓  Choose      OK  Select      ←  Close", color = Color.LightGray, fontSize = 13.sp)
             }
         }
+    }
+}
+
+// Read only the current, already-decoded video surface. Never capture overlays or start a second decoder.
+private suspend fun readVideoFrame(surface: SurfaceView): Bitmap? = suspendCancellableCoroutine { result ->
+    if (!surface.holder.surface.isValid) {
+        result.resume(null)
+        return@suspendCancellableCoroutine
+    }
+    val bitmap = Bitmap.createBitmap(288, 162, Bitmap.Config.ARGB_8888)
+    try {
+        PixelCopy.request(surface, bitmap, { status ->
+            if (result.isActive) result.resume(bitmap.takeIf { status == PixelCopy.SUCCESS })
+        }, Handler(Looper.getMainLooper()))
+    } catch (_: IllegalArgumentException) {
+        result.resume(null)
+    }
+}
+
+@Composable
+private fun SeekFrame(surface: SurfaceView?, time: Long, generation: Int, waiting: Boolean, modifier: Modifier) {
+    var frame by remember(surface, generation, waiting) { mutableStateOf<Bitmap?>(null) }
+    var unavailable by remember(surface, generation, waiting) { mutableStateOf(false) }
+    // No per-frame work while watching. Sample at most once per displayed second on the timeline.
+    LaunchedEffect(surface, generation, waiting, time / 1000) {
+        if (waiting || surface == null) return@LaunchedEffect
+        delay(85)
+        val image = readVideoFrame(surface) ?: run { delay(160); readVideoFrame(surface) }
+        unavailable = image == null
+        frame = image
+    }
+    Column(modifier.width(182.dp).glassPanel().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val image = frame
+        if (!unavailable && surface != null) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(8.dp))
+                .background(Color.Black), contentAlignment = Alignment.Center) {
+                if (image != null) Image(image.asImageBitmap(), "Video at ${fmtTime(time)}", Modifier.fillMaxSize())
+                else CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            }
+        }
+        Text(fmtTime(time), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 3.dp))
     }
 }
 

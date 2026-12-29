@@ -66,6 +66,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -134,7 +135,27 @@ private class EdgeScroll(val leading: Float = 12f, val trailing: Float = 12f) : 
     }
 }
 
+internal fun Modifier.glassPanel(): Modifier {
+    val shape = RoundedCornerShape(18.dp)
+    return background(Brush.linearGradient(listOf(Color(0xE22B2B34), Color(0xEB0D0D14))), shape)
+        .border(1.dp, Color(0x33FFFFFF), shape)
+}
+
+@Composable
+internal fun Modifier.enterPanel(): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(155)) }
+    return graphicsLayer {
+        alpha = .6f + .4f * progress.value
+        translationX = (1f - progress.value) * 24.dp.toPx()
+    }
+}
+
+private data class DetailVisit(val detail: KvDetail, val season: String?, val episode: String?, val focus: String)
+
 private class BrowseState {
+    val visits = mutableListOf<DetailVisit>()
+    var relatedFocus: String? = null
     var home by mutableStateOf<KvHome?>(null)
     var featured by mutableStateOf<KvDetail?>(null)
     var searchResults by mutableStateOf<List<KvTitle>>(emptyList())
@@ -157,7 +178,14 @@ class MainActivity : ComponentActivity() {
             var screen by remember { mutableStateOf<TvScreen>(TvScreen.Home) }
             var origin by remember { mutableStateOf<TvScreen>(TvScreen.Home) }
             fun openDetail(id: String) {
-                origin = screen
+                if (screen !is TvScreen.Detail) {
+                    origin = screen
+                    state.visits.clear()
+                } else state.detail?.let { previous ->
+                    if (state.visits.size == 12) state.visits.removeAt(0)
+                    state.visits.add(DetailVisit(previous, state.seasonId, state.episodeId, id))
+                }
+                state.relatedFocus = null
                 state.detail = state.featured?.takeIf { it.id == id } ?: infoCache.get(id)
                 state.playlist = state.detail?.episodes.orEmpty()
                 state.seasonId = null
@@ -190,8 +218,19 @@ class MainActivity : ComponentActivity() {
                             }, ::openDetail)
                         }
                         is TvScreen.Detail -> saved.SaveableStateProvider("detail") {
-                            DetailScreen(state, s.id, { screen = origin }) { playId, title ->
-                                screen = TvScreen.Player(playId, s.id, title)
+                            key(s.id) {
+                                DetailScreen(state, s.id, ::openDetail, {
+                                    val visit = state.visits.removeLastOrNull()
+                                    if (visit == null) screen = origin else {
+                                        state.detail = visit.detail
+                                        state.seasonId = visit.season
+                                        state.episodeId = visit.episode
+                                        state.relatedFocus = visit.focus
+                                        screen = TvScreen.Detail(visit.detail.id)
+                                    }
+                                }) { playId, title ->
+                                    screen = TvScreen.Player(playId, s.id, title)
+                                }
                             }
                         }
                         is TvScreen.Player -> key(s.playId) { PlayerScreen(
@@ -557,6 +596,8 @@ private fun Shelf(row: KvRow, target: String?, consumed: () -> Unit, open: (KvTi
     val current = index.coerceIn(0, row.items.lastIndex)
     val offset = first.coerceIn(0, (row.items.size - 4).coerceAtLeast(0))
     val item = row.items[current]
+    val shift = remember { Animatable(0f) }
+    val motionScope = rememberCoroutineScope()
     Row(initialFocus(target == "${row.title}-${item.id}", consumed)
         .fillMaxWidth().padding(horizontal = 44.dp)
         .semantics { contentDescription = item.title; semanticClick { open(item); true } }
@@ -568,10 +609,17 @@ private fun Shelf(row: KvRow, target: String?, consumed: () -> Unit, open: (KvTi
             when (event.key) {
                 Key.DirectionLeft, Key.DirectionRight -> {
                     if (event.type == KeyEventType.KeyDown) {
-                        lastMove = SystemClock.uptimeMillis()
+                        val now = SystemClock.uptimeMillis()
+                        val settled = now - lastMove > 160
+                        lastMove = now
+                        val previous = first
                         val delta = if (event.key == Key.DirectionRight) 1 else -1
                         index = (index + delta).coerceIn(0, row.items.lastIndex)
                         first = first.coerceIn((index - 3).coerceAtLeast(0), index)
+                        if (first != previous && settled) motionScope.launch {
+                            shift.snapTo(22f * delta)
+                            shift.animateTo(0f, tween(135))
+                        }
                     }
                     true
                 }
@@ -581,7 +629,8 @@ private fun Shelf(row: KvRow, target: String?, consumed: () -> Unit, open: (KvTi
                 }
                 else -> false
             }
-        }.focusable(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        }.focusable().offset { IntOffset(shift.value.dp.roundToPx(), 0) },
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for (slot in 0..3) {
             val card = row.items.getOrNull(offset + slot)
             if (card == null) Spacer(Modifier.weight(1f))
@@ -845,7 +894,7 @@ private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (
 }
 
 @Composable
-private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onPlay: (String, String) -> Unit) {
+private fun DetailScreen(state: BrowseState, id: String, onRelated: (String) -> Unit, onBack: () -> Unit, onPlay: (String, String) -> Unit) {
     BackHandler { onBack() }
     var detail by remember(id) { mutableStateOf(state.detail) }
     var failed by remember { mutableStateOf(false) }
@@ -874,11 +923,25 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
         return
     }
     val series = d.type == "t"
+    var relatedOpen by remember { mutableStateOf(state.relatedFocus != null) }
+    val relatedButton = remember { FocusRequester() }
+    val related = remember(d) {
+        d.related.ifEmpty {
+            state.home?.rows?.firstOrNull { row -> row.items.any { it.id == id } }
+                ?.items.orEmpty().filter { it.id != id }
+        }
+    }
+    fun closeRelated() {
+        state.relatedFocus = null
+        relatedOpen = false
+        relatedButton.requestFocus()
+    }
+    BackHandler(relatedOpen) { closeRelated() }
     val first = d.seasons.find { it.number == "1" } ?: d.seasons.firstOrNull()
     var season by remember { mutableStateOf(d.seasons.find { it.id == state.seasonId } ?: first) }
     val selected = season
-    var restoreEpisode by remember { mutableStateOf(state.episodeId) }
-    val restorePlay = remember { restoreEpisode == null }
+    var restoreEpisode by remember { mutableStateOf(state.episodeId.takeUnless { relatedOpen }) }
+    val restorePlay = remember { restoreEpisode == null && !relatedOpen }
     var expanded by remember { mutableStateOf(false) }
     val menuFocus = remember { FocusRequester() }
     val cache = remember {
@@ -927,7 +990,7 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
                     modifier = Modifier.widthIn(max = 540.dp))
                 Spacer(Modifier.height(14.dp))
                 Text(d.desc, color = Color.White, fontSize = 16.sp, lineHeight = 22.sp,
-                    modifier = Modifier.widthIn(max = 530.dp), maxLines = if (series) 5 else 6,
+                    modifier = Modifier.widthIn(max = 530.dp), maxLines = if (series || relatedOpen) 4 else 5,
                     overflow = TextOverflow.Ellipsis)
                 if (d.cast.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
@@ -937,20 +1000,59 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
                 }
                 Spacer(Modifier.height(24.dp))
                 if (!series) {
-                    TvActionButton("Play", { onPlay(d.id, d.title) }, initialFocus(true),
+                    TvActionButton("Play", { onPlay(d.id, d.title) }, initialFocus(restorePlay),
                         primary = true, icon = Icons.Rounded.PlayArrow)
                 } else if (entries.isNotEmpty()) {
                     TvActionButton("Play episode ${entries.first().ep}", {
                         playEpisode(entries.first())
                     }, initialFocus(restorePlay && state.seasonId == null)
-                        .focusProperties { if (d.seasons.isNotEmpty()) right = menuFocus },
+                        .focusProperties { if (!relatedOpen && d.seasons.isNotEmpty()) right = menuFocus },
                         primary = true, icon = Icons.Rounded.PlayArrow)
+                }
+                if (related.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    TvActionButton("More Like This", { relatedOpen = true },
+                        Modifier.focusRequester(relatedButton))
                 }
                 Spacer(Modifier.weight(1f))
             }
-            if (series) {
+            if (relatedOpen && related.isNotEmpty()) {
+                val start = remember { related.indexOfFirst { it.id == state.relatedFocus }.coerceAtLeast(0) }
+                var restoreRelated by remember { mutableStateOf(true) }
+                Column(Modifier.width(450.dp).fillMaxHeight().enterPanel().glassPanel().padding(18.dp)
+                    .onPreviewKeyEvent {
+                        if (it.key != Key.DirectionLeft || it.type != KeyEventType.KeyDown) false
+                        else { closeRelated(); true }
+                    }) {
+                    Text("More Like This", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                    Spacer(Modifier.height(14.dp))
+                    LazyColumn(state = rememberLazyListState(start), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        items(related, key = { it.id }) { item ->
+                            val source = remember { MutableInteractionSource() }
+                            val active by source.collectIsFocusedAsState()
+                            val ink = if (active) Color.Black else Color.White
+                            Row(initialFocus(related[start].id == item.id && restoreRelated) { restoreRelated = false }
+                                .fillMaxWidth().background(if (active) Color.White else Color(0x24FFFFFF), RoundedCornerShape(12.dp))
+                                .clickable(interactionSource = source, indication = null) { onRelated(item.id) }.padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(item.poster, null, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.width(116.dp).height(65.dp).clip(RoundedCornerShape(7.dp)))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(listOf(item.year, item.ua, item.runtime).filter { it.isNotBlank() }.joinToString("   "),
+                                        color = ink.copy(alpha = .84f), fontSize = 13.sp, maxLines = 1)
+                                    if (item.desc.isNotBlank()) Text(item.desc, color = ink.copy(alpha = .8f),
+                                        fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (series) {
                 Column(Modifier.width(414.dp).fillMaxHeight()
-                    .background(Color(0xED101014), RoundedCornerShape(12.dp)).padding(18.dp)) {
+                    .enterPanel().glassPanel().padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             if (selected == null) Text("Episodes", color = Color.White, fontSize = 18.sp)

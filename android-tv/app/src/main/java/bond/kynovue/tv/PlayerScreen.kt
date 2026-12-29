@@ -349,6 +349,9 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 keepScreenOn = true
             }
         }, modifier = Modifier.fillMaxSize())
+        val currentEpisode = episodes.getOrNull(index)
+        val previewVisible = showControls && menu.isEmpty() && currentEpisode != null && errorMsg == null &&
+            (seeking || action == "Next episode" || action == "Episodes")
         if (isBuffering && errorMsg == null)
             CircularProgressIndicator(color = Color(0xFFE50914), modifier = Modifier.align(Alignment.Center).size(44.dp))
         if (errorMsg != null) {
@@ -368,12 +371,13 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDA000000), Color(0xFA000000))))
                 .padding(start = 42.dp, end = 42.dp, top = 70.dp, bottom = 24.dp)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 25.sp,
+                Text(title, modifier = Modifier.padding(end = if (previewVisible) 207.dp else 0.dp),
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 25.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     detail?.let { d ->
                         if (d.match.isNotBlank()) Text(d.match, color = Color(0xFF55E68D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(listOf(d.year, d.ua, d.runtime).filter { it.isNotBlank() }.joinToString("    "),
+                        Text(listOf(d.year, d.ua, episodes.getOrNull(index)?.runtime ?: d.runtime).filter { it.isNotBlank() }.joinToString("    "),
                             color = Color.White, fontSize = 14.sp)
                     }
                 }
@@ -409,9 +413,7 @@ fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpi
                 }
             }
         }
-        val currentEpisode = episodes.getOrNull(index)
-        if (showControls && menu.isEmpty() && currentEpisode != null && errorMsg == null &&
-            (seeking || action == "Next episode" || action == "Episodes")) {
+        if (previewVisible && currentEpisode != null) {
             val preview = if (!seeking && action == "Next episode") next ?: currentEpisode else currentEpisode
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 138.dp)
                 .width(195.dp).background(Color(0xF5111115), RoundedCornerShape(12.dp)).padding(8.dp)) {

@@ -245,7 +245,11 @@ object KynovueApi {
             title = o.optString("title").ifBlank { "Title #$id" },
             year = o.optString("year"),
             ua = o.optString("ua"),
-            runtime = o.optString("runtime"),
+            runtime = when (seasons.size) {
+                0 -> o.optString("runtime")
+                1 -> "1 season"
+                else -> "${seasons.size} seasons"
+            },
             type = if (seasons.isNotEmpty()) "t" else o.optString("type").ifBlank { "m" },
             genre = o.optString("genre"),
             cast = o.optString("cast"),

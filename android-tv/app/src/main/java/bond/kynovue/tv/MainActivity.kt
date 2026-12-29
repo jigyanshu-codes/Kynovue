@@ -633,18 +633,17 @@ private fun PosterArt(item: KvTitle, modifier: Modifier, focused: Boolean) {
         }
     }
     // Animate only after a dwell. No layout or focus bounds change as the card lifts.
-    val lift = remember { Animatable(0f) }
-    LaunchedEffect(focused) {
-        if (focused) {
-            delay(270)
-            lift.animateTo(1f, tween(145))
-        } else lift.snapTo(0f)
+    val lift = if (focused) remember(item.id) { Animatable(0f) } else null
+    if (lift != null) LaunchedEffect(lift) {
+        delay(270)
+        lift.animateTo(1f, tween(145))
     }
     val paint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = ResourcesCompat.getFont(context, R.font.netflix_sans_700) }
     }
     val clipPath = remember { android.graphics.Path() }
-    val layer = if (!focused) Modifier else Modifier.graphicsLayer {
+    val lifting = remember(lift) { derivedStateOf { (lift?.value ?: 0f) > 0f } }
+    val layer = if (lift == null || !lifting.value) Modifier else Modifier.graphicsLayer {
         scaleX = 1f + .052f * lift.value
         scaleY = scaleX
     }
@@ -672,7 +671,7 @@ private fun PosterArt(item: KvTitle, modifier: Modifier, focused: Boolean) {
             if (focused) {
                 val more = listOf(info?.runtime.orEmpty().ifBlank { item.runtime },
                     info?.genre.orEmpty().substringBefore(",")).filter { it.isNotBlank() }.joinToString("  •  ")
-                val reveal = if (more.isEmpty()) 0f else 18.dp.toPx() * lift.value
+                val reveal = if (more.isEmpty()) 0f else 18.dp.toPx() * (lift?.value ?: 0f)
                 paint.color = 0xF0101015.toInt()
                 c.drawRect(0f, bottom - 28.dp.toPx() - reveal, w, bottom, paint)
                 val y = bottom - 9.dp.toPx() - reveal
@@ -922,8 +921,7 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
                 Spacer(Modifier.height(8.dp))
                 TitleLogo(d.logo, d.title)
                 Spacer(Modifier.height(10.dp))
-                val duration = if (d.seasons.size > 1) "${d.seasons.size} seasons" else d.runtime
-                Text(listOf(d.match, d.year, d.ua, duration, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
+                Text(listOf(d.match, d.year, d.ua, d.runtime, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
                     color = Color(0xFFDADAE1), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 540.dp))
                 Spacer(Modifier.height(14.dp))

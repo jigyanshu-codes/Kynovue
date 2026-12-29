@@ -121,7 +121,7 @@ fun TvActionButton(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.5.dp, focusedBorderColor), RoundedCornerShape(4.dp))
+            focusedBorder = Border(BorderStroke(2.5.dp, focusedBorderColor), shape = RoundedCornerShape(4.dp))
         ),
         modifier = modifier.height(42.dp)
     ) {
@@ -162,7 +162,7 @@ fun TvNavTab(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, AccentRed), RoundedCornerShape(6.dp))
+            focusedBorder = Border(BorderStroke(2.dp, AccentRed), shape = RoundedCornerShape(6.dp))
         )
     ) {
         Row(
@@ -611,7 +611,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onPlay: (String, String) -> Uni
                         ),
                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
                         border = ClickableSurfaceDefaults.border(
-                            focusedBorder = Border(BorderStroke(2.dp, Color.White), RoundedCornerShape(8.dp))
+                            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(8.dp))
                         ),
                         modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
                     ) {

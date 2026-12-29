@@ -340,7 +340,7 @@ fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit)
                                 focusedContentColor = Color.Black
                             ),
                             border = ClickableSurfaceDefaults.border(
-                                focusedBorder = Border(BorderStroke(2.dp, Color(0xFFE50914)), RoundedCornerShape(6.dp))
+                                focusedBorder = Border(BorderStroke(2.dp, Color(0xFFE50914)), shape = RoundedCornerShape(6.dp))
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {

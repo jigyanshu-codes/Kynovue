@@ -1,22 +1,20 @@
 package bond.kynovue.tv
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.view.KeyEvent
 import androidx.annotation.OptIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -42,28 +40,31 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Surface
 import kotlinx.coroutines.delay
 
-@OptIn(UnstableApi::class, ExperimentalTvMaterial3Api::class)
+@OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit) {
+fun PlayerScreen(detail: KvDetail?, episodes: List<KvEpisode>, onEpisode: (KvEpisode) -> Unit, playId: String, fallbackTitle: String = "", onBack: () -> Unit) {
     val context = LocalContext.current
     var stream by remember { mutableStateOf<KvStream?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showControls by remember { mutableStateOf(true) }
-    var showAudioDialog by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf("") }
+    var cursor by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableIntStateOf(0) }
+    var timer by remember { mutableIntStateOf(0) }
+    var seeking by remember { mutableStateOf(false) }
+    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var creditsDismissed by remember { mutableStateOf(false) }
+    var creditsChoice by remember { mutableIntStateOf(1) }
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var audioTracks by remember { mutableStateOf<List<Pair<String, Tracks.Group>>>(emptyList()) }
+
     val playBtnFocus = remember { FocusRequester() }
 
     val trackSelector = remember {
@@ -96,7 +97,12 @@ fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit)
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = playbackState == Player.STATE_BUFFERING
             }
-            override fun onIsPlayingChanged(playing: Boolean) {
+            override fun onTracksChanged(value: Tracks) { tracks = value }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                errorMsg = "Playback interrupted"
+                isBuffering = false
+            }
+            override fun onPlayWhenReadyChanged(playing: Boolean, reason: Int) {
                 isPlaying = playing
             }
         }
@@ -134,233 +140,276 @@ fun PlayerScreen(playId: String, fallbackTitle: String = "", onBack: () -> Unit)
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .setSubtitleConfigurations(subConfigs)
                 .build()
-            val hlsSource = HlsMediaSource.Factory(dsFactory).createMediaSource(mediaItem)
+            val hlsSource = DefaultMediaSourceFactory(dsFactory).createMediaSource(mediaItem)
             player.setMediaSource(hlsSource)
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = isPlaying
         } catch (t: Throwable) {
             errorMsg = t.message ?: "Playback failed"
             isBuffering = false
         }
     }
 
+    val index = episodes.indexOfFirst { it.id == playId }
+    val next = if (index >= 0) episodes.getOrNull(index + 1) else null
+    val credits = next != null && !creditsDismissed && durationMs > 90000 &&
+        durationMs - positionMs <= 30000 && menu.isEmpty() && !seeking
+    val actions = buildList {
+        add((if (isPlaying) "Pause" else "Play") to if (isPlaying) R.drawable.kv_pause else R.drawable.kv_play)
+        add("Back 10 seconds" to R.drawable.kv_rewind_10)
+        add("Forward 10 seconds" to R.drawable.kv_forward_10)
+        if (next != null) add("Next episode" to R.drawable.kv_next_episode)
+        if (episodes.isNotEmpty()) add("Episodes" to R.drawable.kv_episodes)
+        add("Audio & subtitles" to R.drawable.kv_subtitles)
+        add("Quality" to R.drawable.kv_quality)
+        add("Speed" to R.drawable.kv_speed)
+        add("Back" to R.drawable.kv_back)
+    }
+    val action = actions[selected].first
+    val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+    val choices = remember(menu, tracks, speed) {
+        buildList<Pair<String, () -> Unit>> {
+            fun selectTrack(group: Tracks.Group, i: Int) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(group.type, false)
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i)).build()
+            }
+            when (menu) {
+                "Episodes" -> episodes.forEach { ep ->
+                    add("${ep.ep}.  ${ep.title}" to { if (ep.id != playId) onEpisode(ep) })
+                }
+                "Speed" -> speeds.forEach { rate ->
+                    add((if (rate == speed) "✓   " else "") + "${rate}×" to {
+                        speed = rate
+                        player.setPlaybackSpeed(rate)
+                    })
+                }
+                "Quality" -> {
+                    add("Auto" to {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+                    })
+                    val seen = mutableSetOf<Int>()
+                    for (group in tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }) {
+                        for (i in 0 until group.length) {
+                            val height = group.getTrackFormat(i).height
+                            if (height > 0 && group.isTrackSupported(i) && seen.add(height))
+                                add("${height}p" to { selectTrack(group, i) })
+                        }
+                    }
+                }
+                "Audio & subtitles" -> for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
+                    if (type == C.TRACK_TYPE_TEXT) add("Subtitles   ·   Off" to {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                    })
+                    for (group in tracks.groups.filter { it.type == type }) {
+                        if (group.length == 0 || !group.isTrackSupported(0)) continue
+                        val fmt = group.getTrackFormat(0)
+                        val label = fmt.label ?: fmt.language ?: "Default"
+                        val prefix = if (type == C.TRACK_TYPE_AUDIO) "Audio" else "Subtitles"
+                        add((if (group.isSelected) "✓   " else "") + "$prefix   ·   $label" to { selectTrack(group, 0) })
+                    }
+                }
+            }
+        }
+    }
     LaunchedEffect(player) {
         while (true) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.coerceAtLeast(0L)
-            val found = mutableListOf<Pair<String, Tracks.Group>>()
-            for (group in player.currentTracks.groups) {
-                if (group.type == C.TRACK_TYPE_AUDIO && group.length > 0) {
-                    val fmt = group.getTrackFormat(0)
-                    val label = fmt.label ?: fmt.language ?: "Audio ${found.size + 1}"
-                    found.add(label to group)
-                }
-            }
-            if (found.isNotEmpty()) audioTracks = found
-            delay(500)
+            delay(if (showControls) 450 else 1000)
         }
     }
-
-    LaunchedEffect(stream != null) {
-        if (stream != null && showControls && !showAudioDialog) {
-            delay(100)
-            runCatching { playBtnFocus.requestFocus() }
-        }
-    }
-
-    LaunchedEffect(showControls, showAudioDialog, isPlaying) {
-        if (showControls && !showAudioDialog && isPlaying) {
+    LaunchedEffect(timer, showControls, menu, isPlaying, isBuffering) {
+        if (showControls && menu.isEmpty() && isPlaying && !isBuffering) {
             delay(5000)
             showControls = false
+            seeking = false
+            selected = 0
         }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .focusable()
-            .onPreviewKeyEvent { ev ->
-                if (ev.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                val code = ev.nativeKeyEvent.keyCode
-
-                if (code == KeyEvent.KEYCODE_BACK) {
-                    if (showAudioDialog) {
-                        showAudioDialog = false
-                        return@onPreviewKeyEvent true
-                    }
-                    onBack()
-                    return@onPreviewKeyEvent true
-                }
-
-                // When controls are hidden, D-pad acts as direct remote playback shortcuts
-                if (!showControls && !showAudioDialog) {
-                    showControls = true
-                    when (code) {
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                            if (player.isPlaying) player.pause() else player.play()
-                            return@onPreviewKeyEvent true
-                        }
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                            return@onPreviewKeyEvent true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            player.seekTo((player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L)))
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                }
-                false
-            }
-    ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    this.player = player
-                    useController = false
-                    keepScreenOn = true
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
-
-        if (isBuffering && errorMsg == null) {
-            CircularProgressIndicator(
-                color = Color(0xFFE50914),
-                strokeWidth = 3.5.dp,
-                modifier = Modifier.align(Alignment.Center).size(52.dp)
-            )
+    LaunchedEffect(Unit) { playBtnFocus.requestFocus() }
+    fun back() {
+        timer++
+        when {
+            menu.isNotEmpty() -> menu = ""
+            credits -> creditsDismissed = true
+            seeking -> seeking = false
+            showControls && isPlaying && errorMsg == null -> showControls = false
+            else -> onBack()
         }
-
-        errorMsg?.let { msg ->
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text("Could not play: $msg", color = Color.White, fontSize = 18.sp)
-                TvActionButton(label = "Go Back", primary = true, onClick = onBack)
-            }
+    }
+    BackHandler { back() }
+    fun seek(delta: Long) {
+        if (player.duration <= 0) return
+        positionMs = (player.currentPosition + delta).coerceIn(0L, player.duration)
+        player.seekTo(positionMs)
+    }
+    fun toggle() {
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        isPlaying = !isPlaying
+        player.playWhenReady = isPlaying
+    }
+    fun remote(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+        val direction = when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            else -> 0
         }
-
-        if (showControls && stream != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color(0x8809090B), Color(0xF009090B)))
-                    )
-                    .padding(horizontal = 44.dp, vertical = 28.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stream?.title?.ifBlank { fallbackTitle } ?: fallbackTitle,
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    val pct = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .background(Color(0x55FFFFFF), RoundedCornerShape(2.dp))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(pct)
-                                    .fillMaxHeight()
-                                    .background(Color(0xFFE50914), RoundedCornerShape(2.dp))
-                            )
-                        }
-                        Text(
-                            text = if (durationMs > 0) "-${fmtTime((durationMs - positionMs).coerceAtLeast(0L))}" else fmtTime(positionMs),
-                            color = Color(0xFFF0F0F0),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+        val vertical = when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> -1
+            KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            else -> 0
+        }
+        val media = code in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        if (!ok && direction == 0 && vertical == 0 && !media) return false
+        if (event.action != KeyEvent.ACTION_DOWN || (event.repeatCount > 0 && (ok || media))) return true
+        timer++
+        if (errorMsg != null) {
+            if (ok) onBack()
+            return true
+        }
+        if (media) {
+            when (code) {
+                KeyEvent.KEYCODE_MEDIA_REWIND -> seek(-10000)
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seek(10000)
+                KeyEvent.KEYCODE_MEDIA_PLAY -> if (!isPlaying) toggle()
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> if (isPlaying) toggle()
+                else -> toggle()
+            }
+            showControls = true
+        } else if (menu.isNotEmpty()) {
+            if (direction < 0) menu = ""
+            else if (choices.isNotEmpty()) {
+                cursor = (cursor + vertical).coerceIn(0, choices.lastIndex)
+                if (ok) {
+                    choices[cursor].second()
+                    menu = ""
+                }
+            }
+        } else if (credits) {
+            creditsChoice = (creditsChoice + direction).coerceIn(0, 1)
+            if (ok && creditsChoice == 1 && next != null) onEpisode(next)
+            else if (ok || vertical != 0) { creditsDismissed = true; showControls = vertical != 0 }
+        } else if (!showControls) {
+            showControls = true
+            selected = 0
+            seeking = direction != 0 || vertical < 0
+            if (direction != 0) seek(direction * 10000L)
+            if (ok) toggle()
+        } else if (seeking) {
+            if (direction != 0) seek(direction * if (event.repeatCount > 6) 30000L else 10000L)
+            if (vertical > 0 || ok) seeking = false
+        } else {
+            if (vertical < 0) seeking = true
+            if (vertical > 0) showControls = false
+            selected = (selected + direction).coerceIn(0, actions.lastIndex)
+            if (ok) when (action) {
+                "Play", "Pause" -> toggle()
+                "Back 10 seconds" -> seek(-10000)
+                "Forward 10 seconds" -> seek(10000)
+                "Next episode" -> next?.let(onEpisode)
+                "Back" -> onBack()
+                else -> {
+                    cursor = when (action) {
+                        "Speed" -> speeds.indexOf(speed).coerceAtLeast(0)
+                        "Episodes" -> index.coerceAtLeast(0)
+                        else -> 0
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TvActionButton(
-                            label = if (isPlaying) "Pause" else "Play",
-                            primary = true,
-                            icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            onClick = { if (player.isPlaying) player.pause() else player.play() },
-                            modifier = Modifier.focusRequester(playBtnFocus)
-                        )
-                        TvActionButton(
-                            label = "-10s",
-                            icon = Icons.Rounded.Replay10,
-                            onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                        )
-                        TvActionButton(
-                            label = "+10s",
-                            icon = Icons.Rounded.Forward10,
-                            onClick = { player.seekTo((player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L))) }
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (audioTracks.size > 1) {
-                            TvActionButton(
-                                label = "Audio (${audioTracks.size})",
-                                icon = Icons.Rounded.Audiotrack,
-                                onClick = { showAudioDialog = !showAudioDialog }
-                            )
-                        }
-                        TvActionButton(label = "Back", icon = Icons.Rounded.ArrowBack, onClick = onBack)
-                    }
+                    menu = action
                 }
             }
         }
-
-        if (showAudioDialog && audioTracks.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 48.dp)
-                    .width(290.dp)
-                    .background(Color(0xF218181C), RoundedCornerShape(10.dp))
-                    .padding(20.dp)
-            ) {
-                Text("Audio Language", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(audioTracks) { _, (label, group) ->
-                        Surface(
-                            onClick = {
-                                player.trackSelectionParameters = player.trackSelectionParameters
-                                    .buildUpon()
-                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, 0))
-                                    .build()
-                                showAudioDialog = false
-                            },
-                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = Color(0x28FFFFFF),
-                                focusedContainerColor = Color.White,
-                                focusedContentColor = Color.Black
-                            ),
-                            border = ClickableSurfaceDefaults.border(
-                                focusedBorder = Border(BorderStroke(2.dp, Color(0xFFE50914)), shape = RoundedCornerShape(6.dp))
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                        }
+        return true
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(playBtnFocus)
+        .onPreviewKeyEvent { remote(it.nativeKeyEvent) }.focusable()) {
+        AndroidView(factory = { ctx ->
+            PlayerView(ctx).apply {
+                this.player = player
+                useController = false
+                isFocusable = false
+                descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                keepScreenOn = true
+            }
+        }, modifier = Modifier.fillMaxSize())
+        if (isBuffering && errorMsg == null)
+            CircularProgressIndicator(color = Color(0xFFE50914), modifier = Modifier.align(Alignment.Center).size(44.dp))
+        if (errorMsg != null) {
+            Text("Playback unavailable   ·   Press OK to go back", color = Color.White, fontSize = 20.sp,
+                modifier = Modifier.align(Alignment.Center).background(Color.Black).padding(24.dp))
+        } else if (credits) {
+            Row(Modifier.align(Alignment.BottomEnd).padding(36.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(R.drawable.kv_credits_watch_credits, R.drawable.kv_credits_next_episode).forEachIndexed { i, id ->
+                    Image(painterResource(id), if (i == 0) "Watch credits" else "Next episode",
+                        Modifier.height(46.dp).border(3.dp, if (creditsChoice == i) Color.White else Color.Transparent))
+                }
+            }
+        } else if (showControls && menu.isEmpty()) {
+            val title = fallbackTitle.ifBlank { stream?.title.orEmpty() }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDA000000), Color(0xFA000000))))
+                .padding(start = 42.dp, end = 42.dp, top = 70.dp, bottom = 24.dp)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 25.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    detail?.let { d ->
+                        if (d.match.isNotBlank()) Text(d.match, color = Color(0xFF55E68D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(listOf(d.year, d.ua, d.runtime).filter { it.isNotBlank() }.joinToString("    "),
+                            color = Color.White, fontSize = 14.sp)
                     }
                 }
+                Row(Modifier.padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(fmtTime(positionMs), color = Color.White, fontSize = 14.sp)
+                    val pct = (positionMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    androidx.compose.foundation.Canvas(Modifier.weight(1f).height(16.dp)) {
+                        val y = size.height / 2
+                        val x = size.width * pct
+                        val width = if (seeking) 6.dp.toPx() else 4.dp.toPx()
+                        drawLine(Color(0x88FFFFFF), androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(size.width, y), width)
+                        drawLine(Color(0xFFE50914), androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(x, y), width)
+                        drawCircle(if (seeking) Color.White else Color(0xFFE50914),
+                            if (seeking) 9.dp.toPx() else 5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+                    }
+                    Text("-" + fmtTime(durationMs - positionMs), color = Color.White, fontSize = 14.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    actions.forEachIndexed { i, (name, icon) ->
+                        if (i == 3) {
+                            Text(if (seeking) "←   Seek 10s   →" else action,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        val active = !seeking && selected == i
+                        Icon(painterResource(icon), name, tint = if (active) Color.Black else Color.White,
+                            modifier = Modifier.size(48.dp).background(if (active) Color.White else Color.Transparent,
+                                CircleShape).padding(11.dp))
+                    }
+                }
+            }
+        }
+        if (menu.isNotEmpty()) {
+            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(354.dp)
+                .background(Color(0xF8101012)).padding(28.dp), verticalArrangement = Arrangement.Center) {
+                Text(menu, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 24.sp)
+                Spacer(Modifier.height(18.dp))
+                val start = (cursor - 3).coerceIn(0, (choices.size - 7).coerceAtLeast(0))
+                choices.drop(start).take(7).forEachIndexed { i, option ->
+                    val active = start + i == cursor
+                    Text(option.first, modifier = Modifier.fillMaxWidth().background(
+                        if (active) Color.White else Color.Transparent, RoundedCornerShape(4.dp)).padding(13.dp),
+                        color = if (active) Color.Black else Color.White, fontSize = 16.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("↑ ↓  Choose      OK  Select      ←  Close", color = Color.LightGray, fontSize = 13.sp)
             }
         }
     }

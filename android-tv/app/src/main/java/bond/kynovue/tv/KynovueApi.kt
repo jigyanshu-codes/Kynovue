@@ -41,6 +41,7 @@ data class KvDetail(
     val type: String,
     val genre: String,
     val cast: String,
+    val match: String,
     val desc: String,
     val backdrop: String,
     val seasons: List<KvSeason>,
@@ -70,7 +71,7 @@ object KynovueApi {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .cookieJar(object : CookieJar {
-            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 val list = cookieStore.getOrPut(url.host) { mutableListOf() }
                 for (c in cookies) {
                     list.removeAll { it.name == c.name }
@@ -81,7 +82,7 @@ object KynovueApi {
                 }
             }
 
-            override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> {
                 return cookieStore[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
             }
         })
@@ -245,6 +246,7 @@ object KynovueApi {
             type = if (seasons.isNotEmpty()) "t" else o.optString("type").ifBlank { "m" },
             genre = o.optString("genre"),
             cast = o.optString("cast"),
+            match = o.optString("match"),
             desc = o.optString("desc").ifBlank { o.optString("m_desc") },
             backdrop = absoluteUrl(rawBack),
             seasons = seasons,

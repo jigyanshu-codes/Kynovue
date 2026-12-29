@@ -52,6 +52,18 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import coil.request.ImageRequest
+import coil.imageLoader
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick as semanticClick
+import androidx.compose.ui.input.key.onKeyEvent
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
@@ -114,6 +126,7 @@ private class BrowseState {
     var detail: KvDetail? = null
     var seasonId: String? = null
     var episodeId: String? = null
+    var playlist = emptyList<KvEpisode>()
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -128,7 +141,8 @@ class MainActivity : ComponentActivity() {
             var origin by remember { mutableStateOf<TvScreen>(TvScreen.Home) }
             fun openDetail(id: String) {
                 origin = screen
-                state.detail = state.featured?.takeIf { it.id == id }
+                state.detail = state.featured?.takeIf { it.id == id } ?: infoCache.get(id)
+                state.playlist = state.detail?.episodes.orEmpty()
                 state.seasonId = null
                 state.episodeId = null
                 saved.removeState("detail")
@@ -160,10 +174,15 @@ class MainActivity : ComponentActivity() {
                                 screen = TvScreen.Player(playId, s.id, title)
                             }
                         }
-                        is TvScreen.Player -> PlayerScreen(
+                        is TvScreen.Player -> key(s.playId) { PlayerScreen(
+                            detail = state.detail, episodes = state.playlist,
+                            onEpisode = { ep ->
+                                state.episodeId = ep.id
+                                screen = TvScreen.Player(ep.id, s.returnId, "${state.detail?.title.orEmpty()}  •  E${ep.ep}  ${ep.title}")
+                            },
                             playId = s.playId, fallbackTitle = s.title,
                             onBack = { screen = TvScreen.Detail(s.returnId) }
-                        )
+                        ) }
                     }
                 }
             }
@@ -341,6 +360,7 @@ private fun HomeScreen(
     val heroDesc = featuredDetail?.desc?.ifBlank { data.featured?.desc } ?: data.featured?.desc.orEmpty()
     val heroType = featuredDetail?.type ?: data.featured?.type ?: "m"
     val heroMeta = listOfNotNull(
+        featuredDetail?.match?.takeIf { it.isNotBlank() },
         featuredDetail?.year?.ifBlank { data.featured?.year }?.takeIf { !it.isNullOrBlank() },
         featuredDetail?.ua?.takeIf { it.isNotBlank() },
         featuredDetail?.runtime?.takeIf { it.isNotBlank() },
@@ -518,26 +538,84 @@ private fun initialFocus(enabled: Boolean, consumed: () -> Unit = {}): Modifier 
     return Modifier.focusRequester(requester)
 }
 
-// Keep each scrolling card to one focus target and draw its outline in place.
+private val infoCache = android.util.LruCache<String, KvDetail>(24)
+private var lastMove = 0L
+
+// Avoid starting network/decode work for shelves that immediately leave the viewport.
 @Composable
 private fun TvPosterCard(item: KvTitle, modifier: Modifier, onClick: () -> Unit) {
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
     val context = LocalContext.current
-    val poster = remember(item.poster) {
-        ImageRequest.Builder(context).data(item.poster).size(320, 180).allowRgb565(true).build()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    var artwork by remember(item.poster) { mutableStateOf<Drawable?>(null) }
+    var info by remember(item.id) { mutableStateOf(infoCache.get(item.id)) }
+    val pending = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    LaunchedEffect(item.poster) {
+        while (SystemClock.uptimeMillis() - lastMove < 110) delay(65)
+        val request = ImageRequest.Builder(context).data(item.poster).size(288, 162)
+            .allowRgb565(true).build()
+        artwork = context.imageLoader.execute(request).drawable
     }
-    Column(
-        modifier.width(214.dp)
-            .background(if (focused) Color.White else CardBg)
-            .border(2.dp, if (focused) Color.White else Color.Transparent)
-            .clickable(interactionSource = interactions, indication = null, onClick = onClick)
-    ) {
-        AsyncImage(poster, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(120.dp).background(CardBg))
-        Text(item.title, color = if (focused) Color.Black else Color.White,
-            fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true } }
+    Canvas(modifier.width(214.dp).height(156.dp)
+        .semantics { contentDescription = item.title; semanticClick { onClick(); true } }
+        .onFocusChanged {
+            focused = it.isFocused
+            pending[0]?.cancel()
+            if (focused) {
+                lastMove = SystemClock.uptimeMillis()
+                if (info == null) pending[0] = scope.launch {
+                    delay(480)
+                    try {
+                        val d = KynovueApi.getTitleDetail(item.id)
+                        infoCache.put(item.id, d)
+                        info = d
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        // Keep catalog metadata offline.
+                    }
+                }
+            }
+        }
+        .onKeyEvent {
+            if (it.key != Key.DirectionCenter && it.key != Key.Enter && it.key != Key.NumPadEnter) false
+            else { if (it.type == KeyEventType.KeyUp) onClick(); true }
+        }.focusable()) {
+        val w = size.width
+        val h = size.height
+        val bottom = 120.dp.toPx()
+        val pad = 10.dp.toPx()
+        val active = focused
+        drawRect(CardBg)
+        drawIntoCanvas { canvas ->
+            val c = canvas.nativeCanvas
+            artwork?.let {
+                it.setBounds(0, 0, w.toInt(), bottom.toInt())
+                it.draw(c)
+            }
+            if (active) {
+                paint.color = 0xEE09090B.toInt()
+                c.drawRect(0f, bottom - 27.dp.toPx(), w, bottom, paint)
+                paint.textSize = 12.sp.toPx()
+                val match = info?.match.orEmpty()
+                paint.color = 0xFF57E889.toInt()
+                c.drawText(match, pad, bottom - 9.dp.toPx(), paint)
+                val x = pad + if (match.isBlank()) 0f else paint.measureText(match) + pad
+                paint.color = android.graphics.Color.WHITE
+                val meta = listOf(item.year.ifBlank { info?.year.orEmpty() }, item.ua.ifBlank { info?.ua.orEmpty() })
+                    .filter { it.isNotBlank() }.joinToString("   ")
+                c.drawText(meta, x, bottom - 9.dp.toPx(), paint)
+                c.drawRect(0f, bottom, w, h, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 4.dp.toPx()
+                c.drawRect(0f, 0f, w, h, paint)
+                paint.style = Paint.Style.FILL
+            }
+            paint.color = if (active) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            paint.textSize = 14.sp.toPx()
+            val n = paint.breakText(item.title, true, w - 2 * pad, null)
+            c.drawText(if (n == item.title.length) item.title else item.title.take((n - 2).coerceAtLeast(0)) + "…",
+                pad, h - 13.dp.toPx(), paint)
+        }
     }
 }
 
@@ -719,6 +797,7 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
     val seasonLabel = selected?.let { "Season ${it.number}" } ?: "Episodes"
     fun playEpisode(ep: KvEpisode) {
         state.episodeId = ep.id
+        state.playlist = entries
         onPlay(ep.id, "${d.title}  •  ${selected?.let { "S${it.number} " }.orEmpty()}E${ep.ep}  ${ep.title}")
     }
     Box(Modifier.fillMaxSize()) {
@@ -739,7 +818,7 @@ private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onP
                     fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
                 val duration = if (d.seasons.size > 1) "${d.seasons.size} seasons" else d.runtime
-                Text(listOf(d.year, d.ua, duration, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
+                Text(listOf(d.match, d.year, d.ua, duration, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
                     color = Color(0xFFDADAE1), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 540.dp))
                 Spacer(Modifier.height(14.dp))

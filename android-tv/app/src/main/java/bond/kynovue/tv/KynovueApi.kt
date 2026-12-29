@@ -176,7 +176,7 @@ object KynovueApi {
         )
     }
 
-    suspend fun getHome(): KvHome {
+    suspend fun getHome(): KvHome = withContext(Dispatchers.Default) {
         val root = JSONObject(getJson("/api/home"))
         val featured = root.optJSONObject("featured")?.let(::parseTitle)
         val rowsArr = root.optJSONArray("rows") ?: JSONArray()
@@ -192,17 +192,17 @@ object KynovueApi {
                         if (t.id.isNotBlank()) add(t)
                     }
                 }
-                if (items.isNotEmpty()) add(KvRow(title, items))
+                if (items.isNotEmpty()) add(KvRow(title, items.distinctBy { it.id }))
             }
         }
-        return KvHome(featured, rows)
+        KvHome(featured, rows)
     }
 
-    suspend fun search(query: String): List<KvTitle> {
-        if (query.isBlank()) return emptyList()
+    suspend fun search(query: String): List<KvTitle> = withContext(Dispatchers.Default) {
+        if (query.isBlank()) return@withContext emptyList()
         val root = JSONObject(getJson("/api/search?q=${enc(query.trim())}"))
-        val arr = root.optJSONArray("searchResult") ?: return emptyList()
-        return buildList {
+        val arr = root.optJSONArray("searchResult") ?: return@withContext emptyList()
+        buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 add(parseTitle(o))
@@ -221,7 +221,7 @@ object KynovueApi {
         }
     }
 
-    suspend fun getTitleDetail(id: String): KvDetail {
+    suspend fun getTitleDetail(id: String): KvDetail = withContext(Dispatchers.Default) {
         val o = JSONObject(getJson("/api/title?id=${enc(id)}"))
         val seasonsArr = o.optJSONArray("season") ?: JSONArray()
         val seasons = buildList {
@@ -236,13 +236,13 @@ object KynovueApi {
         val rawBack = o.optString("cleanBackdrop")
             .ifBlank { o.optString("backdrop") }
             .ifBlank { o.optString("poster") }
-        return KvDetail(
+        KvDetail(
             id = id,
             title = o.optString("title").ifBlank { "Title #$id" },
             year = o.optString("year"),
             ua = o.optString("ua"),
             runtime = o.optString("runtime"),
-            type = o.optString("type").ifBlank { "m" },
+            type = if (seasons.isNotEmpty()) "t" else o.optString("type").ifBlank { "m" },
             genre = o.optString("genre"),
             cast = o.optString("cast"),
             desc = o.optString("desc").ifBlank { o.optString("m_desc") },
@@ -252,9 +252,9 @@ object KynovueApi {
         )
     }
 
-    suspend fun getEpisodes(seasonId: String, seriesId: String): List<KvEpisode> {
+    suspend fun getEpisodes(seasonId: String, seriesId: String): List<KvEpisode> = withContext(Dispatchers.Default) {
         val root = JSONObject(getJson("/api/episodes?s=${enc(seasonId)}&series=${enc(seriesId)}"))
-        return parseEpisodes(root.optJSONArray("episodes") ?: JSONArray())
+        parseEpisodes(root.optJSONArray("episodes") ?: JSONArray())
     }
 
     private fun parseEpisodes(arr: JSONArray): List<KvEpisode> = buildList {

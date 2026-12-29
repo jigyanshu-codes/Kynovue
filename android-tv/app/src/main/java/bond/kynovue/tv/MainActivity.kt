@@ -22,14 +22,37 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
+import coil.request.ImageRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,33 +82,75 @@ private val AccentRed = Color(0xFFE50914)
 private val MutedText = Color(0xFFA1A1AA)
 private val BtnSecondaryBg = Color(0xCC2C2C32)
 
+// TV defaults pivot each focused item toward the top, even inside the hero.
+@OptIn(ExperimentalFoundationApi::class)
+private object EdgeScroll : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val inset = minOf(12f, (containerSize - size).coerceAtLeast(0f) / 2)
+        return when {
+            offset < inset -> offset - inset
+            offset + size > containerSize - inset -> offset + size - containerSize + inset
+            else -> 0f
+        }
+    }
+}
+
+private class BrowseState {
+    var home by mutableStateOf<KvHome?>(null)
+    var featured by mutableStateOf<KvDetail?>(null)
+    var searchResults by mutableStateOf<List<KvTitle>>(emptyList())
+    var homeTarget = "play"
+    var searchTarget = ""
+    var detail: KvDetail? = null
+    var seasonId: String? = null
+    var episodeId: String? = null
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
+            val state = remember { BrowseState() }
+            val saved = rememberSaveableStateHolder()
             var screen by remember { mutableStateOf<TvScreen>(TvScreen.Home) }
-            Box(modifier = Modifier.fillMaxSize().background(BgCanvas)) {
-                when (val s = screen) {
-                    TvScreen.Home -> HomeScreen(
-                        onOpenSearch = { screen = TvScreen.Search },
-                        onOpenDetail = { id -> screen = TvScreen.Detail(id) },
-                        onQuickPlay = { id, title -> screen = TvScreen.Player(id, id, title) }
-                    )
-                    TvScreen.Search -> SearchScreen(
-                        onBack = { screen = TvScreen.Home },
-                        onOpenDetail = { id -> screen = TvScreen.Detail(id) }
-                    )
-                    is TvScreen.Detail -> DetailScreen(
-                        id = s.id,
-                        onBack = { screen = TvScreen.Home },
-                        onPlay = { playId, title -> screen = TvScreen.Player(playId, s.id, title) }
-                    )
-                    is TvScreen.Player -> PlayerScreen(
-                        playId = s.playId,
-                        fallbackTitle = s.title,
-                        onBack = { screen = TvScreen.Detail(s.returnId) }
-                    )
+            var origin by remember { mutableStateOf<TvScreen>(TvScreen.Home) }
+            fun openDetail(id: String) {
+                origin = screen
+                state.detail = state.featured?.takeIf { it.id == id }
+                state.seasonId = null
+                state.episodeId = null
+                saved.removeState("detail")
+                screen = TvScreen.Detail(id)
+            }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeScroll) {
+                Box(Modifier.fillMaxSize().background(BgCanvas)) {
+                    when (val s = screen) {
+                        TvScreen.Home -> saved.SaveableStateProvider("home") {
+                            HomeScreen(state, { screen = TvScreen.Search }, ::openDetail) { id, parent, title ->
+                                openDetail(parent)
+                                screen = TvScreen.Player(id, parent, title)
+                            }
+                        }
+                        TvScreen.Search -> saved.SaveableStateProvider("search") {
+                            SearchScreen(state, {
+                                saved.removeState("search")
+                                state.searchTarget = ""
+                                state.searchResults = emptyList()
+                                screen = TvScreen.Home
+                            }, ::openDetail)
+                        }
+                        is TvScreen.Detail -> saved.SaveableStateProvider("detail") {
+                            DetailScreen(state, s.id, { screen = origin }) { playId, title ->
+                                screen = TvScreen.Player(playId, s.id, title)
+                            }
+                        }
+                        is TvScreen.Player -> PlayerScreen(
+                            playId = s.playId, fallbackTitle = s.title,
+                            onBack = { screen = TvScreen.Detail(s.returnId) }
+                        )
+                    }
                 }
             }
         }
@@ -149,6 +214,7 @@ fun TvActionButton(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvNavTab(
+    modifier: Modifier = Modifier,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -174,7 +240,7 @@ fun TvNavTab(
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, AccentRed), shape = RoundedCornerShape(6.dp))
         ),
-        modifier = Modifier.onFocusChanged { focused = it.isFocused }
+        modifier = modifier.onFocusChanged { focused = it.isFocused }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -196,28 +262,35 @@ fun TvNavTab(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun HomeScreen(
+private fun HomeScreen(
+    state: BrowseState,
     onOpenSearch: () -> Unit,
     onOpenDetail: (String) -> Unit,
-    onQuickPlay: (String, String) -> Unit
+    onQuickPlay: (String, String, String) -> Unit
 ) {
-    var home by remember { mutableStateOf<KvHome?>(null) }
-    var featuredDetail by remember { mutableStateOf<KvDetail?>(null) }
-    var activeFilter by remember { mutableStateOf("all") } // all | t | m
+    val home = state.home
+    val featuredDetail = state.featured
+    var activeFilter by rememberSaveable { mutableStateOf("all") }
     var err by remember { mutableStateOf<String?>(null) }
-    val playFocus = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
+    var retry by remember { mutableIntStateOf(0) }
+    var target by remember { mutableStateOf<String?>(state.homeTarget) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun heroFocus(modifier: Modifier) = modifier.onFocusChanged {
+        if (it.isFocused && (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0)) {
+            scope.launch { list.scrollToItem(0) }
+        }
+    }
+    LaunchedEffect(retry) {
         try {
-            val h = KynovueApi.getHome()
-            home = h
-            h.featured?.id?.let { fid ->
-                featuredDetail = runCatching { KynovueApi.getTitleDetail(fid) }.getOrNull()
+            if (home == null) state.home = KynovueApi.getHome()
+            state.home?.featured?.id?.let {
+                if (state.featured == null) state.featured = runCatching { KynovueApi.getTitleDetail(it) }.getOrNull()
             }
-            delay(150)
-            runCatching { playFocus.requestFocus() }
-        } catch (t: Throwable) {
-            err = t.message ?: "Unable to connect"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            err = e.message ?: "Unable to connect"
         }
     }
 
@@ -235,7 +308,7 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Could not load Kynovue: $msg", color = Color.White, fontSize = 18.sp)
-                TvActionButton(label = "Retry", primary = true, onClick = { err = null; home = null })
+                TvActionButton(label = "Retry", modifier = initialFocus(true), primary = true, onClick = { err = null; retry++ })
             }
         }
         return
@@ -261,12 +334,13 @@ fun HomeScreen(
         featuredDetail?.genre?.takeIf { it.isNotBlank() }
     ).joinToString("  •  ")
     val heroPlayId = if (heroType == "t" && !featuredDetail?.episodes.isNullOrEmpty()) {
-        featuredDetail!!.episodes.first().id
+        featuredDetail.episodes.first().id
     } else {
         data.featured?.id.orEmpty()
     }
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 52.dp)
     ) {
@@ -315,11 +389,12 @@ fun HomeScreen(
                         letterSpacing = 2.5.sp,
                         modifier = Modifier.padding(end = 20.dp)
                     )
-                    TvNavTab(label = "Home", selected = activeFilter == "all", onClick = { activeFilter = "all" })
+                    TvNavTab(modifier = initialFocus(data.featured == null && target == "play") { target = null }, label = "Home", selected = activeFilter == "all", onClick = { activeFilter = "all" })
                     TvNavTab(label = "Shows", selected = activeFilter == "t", onClick = { activeFilter = "t" })
                     TvNavTab(label = "Movies", selected = activeFilter == "m", onClick = { activeFilter = "m" })
                     Spacer(Modifier.weight(1f))
-                    TvNavTab(label = "Search", selected = false, icon = Icons.Rounded.Search, onClick = onOpenSearch)
+                    TvNavTab(modifier = initialFocus(target == "search") { target = null }, label = "Search", selected = false,
+                        icon = Icons.Rounded.Search, onClick = { state.homeTarget = "search"; onOpenSearch() })
                 }
 
                 // Cinematic Hero Details
@@ -373,14 +448,19 @@ fun HomeScreen(
                                 label = "Play",
                                 primary = true,
                                 icon = Icons.Rounded.PlayArrow,
-                                onClick = { onQuickPlay(heroPlayId.ifBlank { feat.id }, heroTitle) },
-                                modifier = Modifier.focusRequester(playFocus)
+                                onClick = {
+                                    state.homeTarget = "play"
+                                    if (heroType == "t" && featuredDetail?.episodes.isNullOrEmpty()) onOpenDetail(feat.id)
+                                    else onQuickPlay(heroPlayId, feat.id, heroTitle)
+                                },
+                                modifier = heroFocus(initialFocus(target == "play") { target = null })
                             )
                             TvActionButton(
                                 label = "More Info",
                                 primary = false,
                                 icon = Icons.Rounded.Info,
-                                onClick = { onOpenDetail(feat.id) }
+                                modifier = heroFocus(initialFocus(target == "info") { target = null }),
+                                onClick = { state.homeTarget = "info"; onOpenDetail(feat.id) }
                             )
                         }
                     }
@@ -388,7 +468,7 @@ fun HomeScreen(
             }
         }
 
-        items(visibleRows, key = { it.title }) { row ->
+        items(visibleRows, key = { it.title }, contentType = { "shelf" }) { row ->
             Column(modifier = Modifier.padding(top = 18.dp)) {
                 Text(
                     text = row.title,
@@ -402,7 +482,11 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(row.items, key = { "${row.title}-${it.id}" }) { item ->
-                        TvPosterCard(item = item, onClick = { onOpenDetail(item.id) })
+                        val key = "${row.title}-${item.id}"
+                        TvPosterCard(item, initialFocus(target == key) { target = null }) {
+                            state.homeTarget = key
+                            onOpenDetail(item.id)
+                        }
                     }
                 }
             }
@@ -410,246 +494,314 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun TvPosterCard(item: KvTitle, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
-        colors = ClickableSurfaceDefaults.colors(containerColor = CardBg),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f),
-        border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = RoundedCornerShape(6.dp))
-        ),
-        modifier = Modifier.width(214.dp)
+private fun initialFocus(enabled: Boolean, consumed: () -> Unit = {}): Modifier {
+    if (!enabled) return Modifier
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(requester) {
+        requester.requestFocus()
+        consumed()
+    }
+    return Modifier.focusRequester(requester)
+}
+
+// Keep each scrolling card to one focus target and draw its outline in place.
+@Composable
+private fun TvPosterCard(item: KvTitle, modifier: Modifier, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val context = LocalContext.current
+    val poster = remember(item.poster) {
+        ImageRequest.Builder(context).data(item.poster).size(320, 180).allowRgb565(true).build()
+    }
+    Column(
+        modifier.width(214.dp)
+            .background(if (focused) Color.White else CardBg)
+            .border(2.dp, if (focused) Color.White else Color.Transparent)
+            .clickable(interactionSource = interactions, indication = null, onClick = onClick)
     ) {
-        Column(modifier = Modifier.background(CardBg)) {
-            AsyncImage(
-                model = item.poster,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .background(CardBg)
-            )
-            Text(
-                text = item.title,
-                color = Color(0xFFF5F5F7),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            )
-        }
+        AsyncImage(poster, null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().height(120.dp).background(CardBg))
+        Text(item.title, color = if (focused) Color.Black else Color.White,
+            fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
     }
 }
 
-@Composable
-fun SearchScreen(onBack: () -> Unit, onOpenDetail: (String) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    val inputFocus = remember { FocusRequester() }
-
-    BackHandler { onBack() }
-
-    LaunchedEffect(Unit) {
-        delay(150)
-        runCatching { inputFocus.requestFocus() }
-    }
-
-    LaunchedEffect(query) {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            results = emptyList()
-            loading = false
-            return@LaunchedEffect
+private fun suggestions(rows: List<KvRow>): List<KvTitle> {
+    val picks = rows.sortedBy {
+        when {
+            it.title.contains("Top 10 Movies", true) -> 0
+            it.title.startsWith("New on", true) -> 1
+            it.title.contains("Trending", true) -> 2
+            else -> 3
         }
-        loading = true
-        delay(280)
-        results = runCatching { KynovueApi.search(q) }.getOrDefault(emptyList())
+    }
+    return picks.asSequence().flatMap { it.items.asSequence() }
+        .filter { it.type == "m" }.distinctBy { it.id }.take(32).toList()
+}
+
+@Composable
+private fun SearchScreen(state: BrowseState, onBack: () -> Unit, onOpenDetail: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var target by remember { mutableStateOf<String?>(state.searchTarget) }
+    val picks = remember { suggestions(state.home?.rows.orEmpty()) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val q = query.trim()
+    BackHandler { onBack() }
+    LaunchedEffect(q) {
+        failed = false
+        loading = q.isNotEmpty() && state.searchResults.isEmpty()
+        if (q.isEmpty()) return@LaunchedEffect
+        delay(250)
+        try {
+            state.searchResults = KynovueApi.search(q).distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
         loading = false
     }
-
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 26.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 26.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TvActionButton(label = "Back", icon = Icons.Rounded.ArrowBack, onClick = onBack)
-            OutlinedTextField(
+            BasicTextField(
                 value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search movies or shows...", color = MutedText) },
+                onValueChange = {
+                    if (it.trim() != q) state.searchResults = emptyList()
+                    query = it
+                },
+                interactionSource = interactions,
                 singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = AccentRed,
-                    unfocusedBorderColor = Color(0x55FFFFFF),
-                    focusedContainerColor = CardBg,
-                    unfocusedContainerColor = CardBg
-                ),
-                modifier = Modifier.weight(1f).focusRequester(inputFocus)
+                textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                modifier = initialFocus(target == "") { target = null }.weight(1f).height(42.dp)
+                    .background(CardBg, RoundedCornerShape(4.dp))
+                    .border(2.dp, if (focused) AccentRed else MutedText, RoundedCornerShape(4.dp)),
+                decorationBox = { input ->
+                    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Search, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text("Search movies or shows", color = MutedText, fontSize = 16.sp)
+                            input()
+                        }
+                    }
+                }
             )
         }
-        Spacer(Modifier.height(22.dp))
-        if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentRed)
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+        val results = if (q.isEmpty()) picks else state.searchResults
+        val heading = when {
+            q.isEmpty() -> "Popular & new movies"
+            loading -> "Searching…"
+            failed -> "Search unavailable. Try again in a moment."
+            results.isEmpty() -> "No matches for “$q”"
+            else -> "Search results"
+        }
+        Text(heading, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 24.dp, bottom = 14.dp))
+        key(q) {
+            LazyVerticalGrid(columns = GridCells.Fixed(4),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(results, key = { it.id }) { item ->
-                    TvPosterCard(item = item, onClick = { onOpenDetail(item.id) })
+                    TvPosterCard(item, initialFocus(target == item.id) { target = null }) {
+                        state.searchTarget = item.id
+                        onOpenDetail(item.id)
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun DetailScreen(id: String, onBack: () -> Unit, onPlay: (String, String) -> Unit) {
-    var detail by remember { mutableStateOf<KvDetail?>(null) }
-    var episodes by remember { mutableStateOf<List<KvEpisode>>(emptyList()) }
-    var selectedSeason by remember { mutableStateOf<KvSeason?>(null) }
-    var loadingEps by remember { mutableStateOf(false) }
-    val playFocus = remember { FocusRequester() }
-
+private fun DetailScreen(state: BrowseState, id: String, onBack: () -> Unit, onPlay: (String, String) -> Unit) {
     BackHandler { onBack() }
-
-    LaunchedEffect(id) {
-        val d = runCatching { KynovueApi.getTitleDetail(id) }.getOrNull()
-        detail = d
-        if (d != null) {
-            episodes = d.episodes
-            selectedSeason = d.seasons.firstOrNull()
-            delay(150)
-            runCatching { playFocus.requestFocus() }
+    var detail by remember(id) { mutableStateOf(state.detail) }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(id, retry) {
+        if (detail == null) {
+            try {
+                detail = KynovueApi.getTitleDetail(id)
+                state.detail = detail
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed = true
+            }
         }
     }
-
-    LaunchedEffect(selectedSeason?.id) {
-        val s = selectedSeason ?: return@LaunchedEffect
-        val d = detail ?: return@LaunchedEffect
-        if (d.seasons.firstOrNull()?.id == s.id && d.episodes.isNotEmpty()) {
-            episodes = d.episodes
-            return@LaunchedEffect
-        }
-        loadingEps = true
-        episodes = runCatching { KynovueApi.getEpisodes(s.id, d.id) }.getOrDefault(emptyList())
-        loadingEps = false
-    }
-
-    if (detail == null) {
+    val d = detail
+    if (d == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = AccentRed)
+            if (failed) TvActionButton("Couldn't load title · Retry", {
+                failed = false
+                retry++
+            }, initialFocus(true))
+            else CircularProgressIndicator(color = AccentRed)
         }
         return
     }
-
-    val d = detail ?: return
-    Box(modifier = Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = d.backdrop,
-            contentDescription = d.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.horizontalGradient(listOf(Color(0xF809090B), Color(0xD809090B), Color(0x6609090B))))
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 46.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                TvActionButton(label = "Back", icon = Icons.Rounded.ArrowBack, onClick = onBack)
-                Spacer(Modifier.height(16.dp))
-                Text(d.title, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    listOf(d.year, d.ua, d.runtime, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
-                    color = MutedText,
-                    fontSize = 14.5.sp
-                )
+    val series = d.type == "t"
+    val first = d.seasons.find { it.number == "1" } ?: d.seasons.firstOrNull()
+    var season by remember { mutableStateOf(d.seasons.find { it.id == state.seasonId } ?: first) }
+    val selected = season
+    var restoreEpisode by remember { mutableStateOf(state.episodeId) }
+    val restorePlay = remember { restoreEpisode == null }
+    var expanded by remember { mutableStateOf(false) }
+    val menuFocus = remember { FocusRequester() }
+    val cache = remember {
+        mutableMapOf<String?, List<KvEpisode>>().apply {
+            if (d.episodes.isNotEmpty()) put(first?.id, d.episodes)
+        }
+    }
+    var episodes by remember(selected, retry) { mutableStateOf(cache[selected?.id]) }
+    LaunchedEffect(selected, retry) {
+        if (!series || episodes != null) return@LaunchedEffect
+        val loaded = try {
+            if (selected == null) emptyList() else KynovueApi.getEpisodes(selected.id, id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (loaded.isNotEmpty()) cache[selected?.id] = loaded
+        episodes = loaded
+    }
+    val entries = episodes.orEmpty()
+    val seasonLabel = selected?.let { "Season ${it.number}" } ?: "Episodes"
+    fun playEpisode(ep: KvEpisode) {
+        state.episodeId = ep.id
+        onPlay(ep.id, "${d.title}  •  ${selected?.let { "S${it.number} " }.orEmpty()}E${ep.ep}  ${ep.title}")
+    }
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(d.backdrop, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            listOf(BgCanvas, Color(0xBB09090B), Color(0x2209090B)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            listOf(Color.Transparent, Color(0xEA09090B)))))
+        Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                TvActionButton("Back", onBack, icon = Icons.Rounded.ArrowBack)
+                Spacer(Modifier.weight(1f))
+                Text(if (series) "K Y N O V U E   /   SERIES" else "K Y N O V U E   /   FILM",
+                    color = Color(0xFFFF5059), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(d.title, color = Color.White, fontSize = 36.sp, lineHeight = 39.sp,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    d.desc,
-                    color = Color(0xFFE4E4E7),
-                    fontSize = 15.5.sp,
-                    lineHeight = 22.sp,
-                    modifier = Modifier.widthIn(max = 640.dp)
-                )
-                Spacer(Modifier.height(18.dp))
-                val playId = if (d.type == "t" && episodes.isNotEmpty()) episodes.first().id else d.id
-                TvActionButton(
-                    label = if (d.type == "t") "Play Episode 1" else "Play",
-                    primary = true,
-                    icon = Icons.Rounded.PlayArrow,
-                    onClick = { onPlay(playId, d.title) },
-                    modifier = Modifier.focusRequester(playFocus)
-                )
-            }
-
-            if (d.type == "t" && d.seasons.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(14.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(d.seasons, key = { it.id }) { s ->
-                            TvNavTab(
-                                label = "Season ${s.number}",
-                                selected = selectedSeason?.id == s.id,
-                                onClick = { selectedSeason = s }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
+                val duration = if (d.seasons.size > 1) "${d.seasons.size} seasons" else d.runtime
+                Text(listOf(d.year, d.ua, duration, d.genre).filter { it.isNotBlank() }.joinToString("  •  "),
+                    color = Color(0xFFDADAE1), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 540.dp))
+                Spacer(Modifier.height(14.dp))
+                Text(d.desc, color = Color.White, fontSize = 16.sp, lineHeight = 22.sp,
+                    modifier = Modifier.widthIn(max = 530.dp), maxLines = if (series) 5 else 6,
+                    overflow = TextOverflow.Ellipsis)
+                if (d.cast.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Starring  " + d.cast.split(",").take(3).joinToString(", ") { it.trim() },
+                        color = Color(0xFFC4C4CC), fontSize = 14.sp, maxLines = 2,
+                        modifier = Modifier.widthIn(max = 520.dp), overflow = TextOverflow.Ellipsis)
                 }
-            }
-
-            if (loadingEps) {
-                item {
-                    CircularProgressIndicator(color = AccentRed, modifier = Modifier.padding(16.dp))
+                Spacer(Modifier.height(24.dp))
+                if (!series) {
+                    TvActionButton("Play", { onPlay(d.id, d.title) }, initialFocus(true),
+                        primary = true, icon = Icons.Rounded.PlayArrow)
+                } else if (entries.isNotEmpty()) {
+                    TvActionButton("Play episode ${entries.first().ep}", {
+                        playEpisode(entries.first())
+                    }, initialFocus(restorePlay && state.seasonId == null)
+                        .focusProperties { if (d.seasons.isNotEmpty()) right = menuFocus },
+                        primary = true, icon = Icons.Rounded.PlayArrow)
                 }
-            } else if (d.type == "t" && episodes.isNotEmpty()) {
-                items(episodes, key = { it.id }) { ep ->
-                    Surface(
-                        onClick = { onPlay(ep.id, "${d.title} • E${ep.ep} ${ep.title}") },
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xCC18181C),
-                            focusedContainerColor = Color(0xFF2B2B32)
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-                        border = ClickableSurfaceDefaults.border(
-                            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(8.dp))
-                        ),
-                        modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                                Text("${ep.ep}. ${ep.title}", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                                if (ep.desc.isNotBlank()) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(ep.desc, color = Color(0xFFB3B3BC), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.weight(1f))
+            }
+            if (series) {
+                Column(Modifier.width(414.dp).fillMaxHeight()
+                    .background(Color(0xED101014), RoundedCornerShape(12.dp)).padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            if (selected == null) Text("Episodes", color = Color.White, fontSize = 18.sp)
+                            else TvActionButton(seasonLabel, { expanded = true },
+                                Modifier.focusRequester(menuFocus), icon = Icons.Rounded.ArrowDropDown)
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+                                modifier = Modifier.width(224.dp).heightIn(max = 300.dp),
+                                containerColor = Color(0xFF24242A)) {
+                                d.seasons.forEach { option ->
+                                    val source = remember { MutableInteractionSource() }
+                                    val focused by source.collectIsFocusedAsState()
+                                    DropdownMenuItem(
+                                        text = { Text("Season ${option.number}", fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (focused) Color.Black else Color.White) },
+                                        trailingIcon = { Text(if (option == selected) "✓" else option.epCount.takeIf { it.isNotBlank() }?.let { "$it ep" }.orEmpty(),
+                                            color = if (focused) Color.Black else Color.White) },
+                                        interactionSource = source,
+                                        modifier = initialFocus(option == selected)
+                                            .background(if (focused) Color.White else Color.Transparent),
+                                        onClick = {
+                                            state.seasonId = option.id
+                                            state.episodeId = null
+                                            season = option
+                                            expanded = false
+                                            menuFocus.requestFocus()
+                                        }
+                                    )
                                 }
                             }
-                            Text(ep.runtime, color = MutedText, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(when (entries.size) { 0 -> ""; 1 -> "1 episode"; else -> "${entries.size} episodes" },
+                            color = Color(0xFFDADAE1), fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    when {
+                        episodes == null -> CircularProgressIndicator(color = AccentRed)
+                        entries.isEmpty() -> TvActionButton("No episodes · Retry", { retry++ }, initialFocus(true))
+                        else -> key(selected?.id) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(entries, key = { it.id }) { ep ->
+                                    EpisodeCard(ep, initialFocus(restoreEpisode == ep.id) { restoreEpisode = null }) { playEpisode(ep) }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCard(ep: KvEpisode, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Column(modifier.fillMaxWidth()
+        .background(if (focused) Color.White else Color(0xFF222227), RoundedCornerShape(6.dp))
+        .clickable(interactionSource = source, indication = null, onClick = onClick)
+        .padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${ep.ep}.  ${ep.title}", color = if (focused) Color.Black else Color.White,
+                fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            Text(ep.runtime, color = if (focused) Color.DarkGray else MutedText, fontSize = 13.sp)
+        }
+        if (ep.desc.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(ep.desc, color = if (focused) Color.DarkGray else Color(0xFFCCCCD4),
+                fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -1543,45 +1543,48 @@ async function init() {
       FEATURED_ROTATION = [String(catalog.featured.id)];
     }
 
-    // Fetch full real metadata for the opening slide so description/runtime/genres are never missing
-    const firstId = FEATURED_ROTATION[0];
-    let openingHero = catalog.featured;
-    if (firstId) {
-      try {
-        const d = await api.getTitle(firstId);
-        state.featuredCache.set(firstId, d);
-        openingHero = {
-          id: firstId,
-          playId: d.type === 't' && d.episodes?.[0]?.id ? d.episodes[0].id : firstId,
-          title: d.title,
-          year: d.year,
-          runtime: d.runtime || (d.season?.length ? `${d.season.length} Season${d.season.length > 1 ? 's' : ''}` : ''),
-          genre: d.genre,
-          desc: d.desc,
-          ua: d.ua,
-          type: d.type,
-          cleanBackdrop: d.cleanBackdrop,
-          backdrop: d.backdrop,
-          poster: d.poster,
-          logo: d.logo
-        };
-      } catch { /* fallback to catalog.featured */ }
-    }
-
-    const urlsToPreload = [
-      openingHero?.cleanBackdrop || openingHero?.backdrop || openingHero?.poster,
-      openingHero?.logo,
-      ...(catalog.rows || []).slice(0, 2).flatMap((r) => (r.items || []).slice(0, 7).map((i) => i.poster))
-    ].filter(Boolean);
-
-    await Promise.allSettled(urlsToPreload.map((u) => preloadImg(u, 3000)));
-
+    // Render rows + opening hero IMMEDIATELY (zero blocking image/detail wait!)
     state.featuredIdx = 0;
-    renderBillboard(openingHero);
+    renderBillboard(catalog.featured);
     updateGenreBar();
     renderRows();
     els.heroSkeleton?.classList.add('hide');
     els.billboard?.classList.remove('hide');
+
+    // Enrich slide 0 with full live metadata & prefetch neighbor slides in background
+    const firstId = FEATURED_ROTATION[0];
+    if (firstId) {
+      api.getTitle(firstId)
+        .then((d) => {
+          state.featuredCache.set(firstId, d);
+          if (state.featuredIdx === 0) {
+            renderBillboard({
+              id: firstId,
+              playId: d.type === 't' && d.episodes?.[0]?.id ? d.episodes[0].id : firstId,
+              title: d.title,
+              year: d.year,
+              runtime: d.runtime || (d.season?.length ? `${d.season.length} Season${d.season.length > 1 ? 's' : ''}` : ''),
+              genre: d.genre,
+              desc: d.desc,
+              ua: d.ua,
+              type: d.type,
+              cleanBackdrop: d.cleanBackdrop,
+              backdrop: d.backdrop,
+              poster: d.poster,
+              logo: d.logo
+            });
+          }
+          // Silently prefetch next & prev spotlight metadata for instant arrow swaps
+          const nextId = FEATURED_ROTATION[1];
+          const prevId = FEATURED_ROTATION[FEATURED_ROTATION.length - 1];
+          for (const nid of [nextId, prevId]) {
+            if (nid && nid !== firstId && !state.featuredCache.has(nid)) {
+              api.getTitle(nid).then((nd) => state.featuredCache.set(nid, nd)).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
+    }
 
     // Seamless return from player back to exact tab, genre, scroll, and modal
     try {

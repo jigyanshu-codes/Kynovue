@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,10 +105,9 @@ fun TvActionButton(
     primary: Boolean = false,
     icon: ImageVector? = null
 ) {
+    var focused by remember { mutableStateOf(false) }
     val container = if (primary) Color.White else BtnSecondaryBg
-    val content = if (primary) Color.Black else Color.White
-    val focusedContainer = if (primary) Color.White else Color.White
-    val focusedContent = Color.Black
+    val fgColor = if (primary || focused) Color.Black else Color.White
     val focusedBorderColor = if (primary) AccentRed else Color.White
 
     Surface(
@@ -115,26 +115,29 @@ fun TvActionButton(
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = container,
-            contentColor = content,
-            focusedContainerColor = focusedContainer,
-            focusedContentColor = focusedContent
+            contentColor = fgColor,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color.Black
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.07f),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.5.dp, focusedBorderColor), shape = RoundedCornerShape(4.dp))
         ),
-        modifier = modifier.height(42.dp)
+        modifier = modifier
+            .height(42.dp)
+            .onFocusChanged { focused = it.isFocused }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = label,
+                color = fgColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -151,19 +154,27 @@ fun TvNavTab(
     onClick: () -> Unit,
     icon: ImageVector? = null
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val fgColor = when {
+        focused -> Color.Black
+        selected -> Color.White
+        else -> Color(0xFFD4D4D8)
+    }
+
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color(0x28FFFFFF) else Color.Transparent,
-            contentColor = if (selected) Color.White else Color(0xFFB3B3BC),
+            containerColor = if (selected) Color(0x30FFFFFF) else Color.Transparent,
+            contentColor = fgColor,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, AccentRed), shape = RoundedCornerShape(6.dp))
-        )
+        ),
+        modifier = Modifier.onFocusChanged { focused = it.isFocused }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -171,12 +182,13 @@ fun TvNavTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = fgColor, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = label,
+                color = fgColor,
                 fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium
             )
         }
     }

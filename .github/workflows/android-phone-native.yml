@@ -25,10 +25,23 @@ jobs:
       - name: Build Native Kynovue+ Phone APK (Kotlin + Compose + Media3)
         working-directory: android-phone
         run: gradle assembleRelease --no-daemon
+      - name: Sign APK for direct sideload install (v2/v3)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          KEYSTORE="$RUNNER_TEMP/kynovue-preview.jks"
+          keytool -genkeypair -v -keystore "$KEYSTORE" -storepass kynovue -alias kynovue -keypass kynovue \
+            -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Kynovue, O=Kynovue, C=IN"
+          "$BT/zipalign" -f 4 \
+            android-phone/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:kynovue --key-pass pass:kynovue \
+            --out android-phone/app/build/outputs/apk/release/KynovuePlus.apk \
+            "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify android-phone/app/build/outputs/apk/release/KynovuePlus.apk
       - name: Upload Kynovue+ Phone APK
         uses: actions/upload-artifact@v4
         with:
-          name: KynovuePlus-Phone-Unsigned
+          name: KynovuePlus-Phone-Signed
           if-no-files-found: error
-          retention-days: 3
-          path: android-phone/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 7
+          path: android-phone/app/build/outputs/apk/release/KynovuePlus.apk

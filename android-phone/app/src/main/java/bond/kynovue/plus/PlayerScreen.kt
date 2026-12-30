@@ -72,6 +72,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class PlayRequest(
     val parentId: String,
@@ -79,7 +80,8 @@ data class PlayRequest(
     val title: String,
     val subtitle: String = "",
     val backdrop: String = "",
-    val type: String = "m"
+    val type: String = "m",
+    val room: String = ""
 )
 
 private enum class TrackSheet { NONE, QUALITY, AUDIO, SUBTITLES }
@@ -157,6 +159,8 @@ fun PlayerScreen(
             .build()
     }
 
+    val yearKey=remember { "recap_"+java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
+    var seconds by remember { mutableLongStateOf(store.marker(yearKey)) }
     var retrySeq by remember { mutableIntStateOf(0) }
 
     fun loadMedia(s: KvStream, hlsUrl: String, seekMs: Long, enableSubUrl: String? = null) {
@@ -196,7 +200,7 @@ fun PlayerScreen(
         val errorListener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
-                errorMsg = error.localizedMessage ?: error.errorCodeName
+                errorMsg = error.errorCodeName
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -235,6 +239,7 @@ fun PlayerScreen(
                     )
                 )
             }
+            store.mark(yearKey,seconds)
             player.release()
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -269,12 +274,13 @@ fun PlayerScreen(
                 .build()
             loadMedia(s, s.hlsUrl, startPos)
         } catch (t: Throwable) {
-            errorMsg = t.message ?: "Playback failed"
+            errorMsg = "Check your connection or try another title."
         }
     }
 
     LaunchedEffect(player) {
         var tick = 0
+        var playingTicks = 0
         while (true) {
             isPlaying = player.isPlaying
             if (!isScrubbing) {
@@ -327,6 +333,10 @@ fun PlayerScreen(
                 }
             }
 
+            if(isPlaying && ++playingTicks%2==0) {
+                seconds++
+                if(seconds%30L==0L) store.mark(yearKey,seconds)
+            }
             tick++
             if (tick % 10 == 0 && positionMs >= 3000L) {
                 store.saveProgress(
@@ -342,6 +352,10 @@ fun PlayerScreen(
                         updatedAt = System.currentTimeMillis()
                     )
                 )
+            }
+            if(tick%40==0 && positionMs>=3000L && Account.user!=null) {
+                val entry=store.getProgressFor(request.playId)
+                if(entry!=null) launch { syncHistory(entry) }
             }
             delay(500)
         }
@@ -693,6 +707,8 @@ fun PlayerScreen(
         }
 
         // Track / Quality / Subtitle selector overlay
+        if(stream!=null && errorMsg==null && activeSheet==TrackSheet.NONE)
+            Screening(player,request,store,showControls,positionMs,durationMs)
         if (activeSheet != TrackSheet.NONE) {
             Box(
                 modifier = Modifier

@@ -214,6 +214,12 @@ private fun KynovuePlusApp() {
             onBack = {
                 playRequest = null
                 history = store.getHistory()
+                scope.launch {
+                    delay(200)
+                    val latest=store.getHistory()
+                    history=latest
+                    latest.firstOrNull {it.playId==req.playId}?.let {syncHistory(it)}
+                }
             }
         )
         return
@@ -299,13 +305,14 @@ private fun KynovuePlusApp() {
                     onOpenSearch = { currentTab = NavTab.EXPLORE }
                 )
 
-                NavTab.NEW -> NewScreen { activeTitle=it }
+                NavTab.NEW -> NewScreen({activeTitle=it},{playRequest=it})
                 NavTab.EXPLORE -> ExploreScreen(
                     pool=home?.rows.orEmpty().flatMap {it.items},
                     onSelectTitle = { activeTitle = it }
                 )
 
                 NavTab.MY_LIST -> MyListScreen(
+                    store=store,
                     myList = myList,
                     history = history,
                     onSelectTitle = { activeTitle = it },
@@ -443,13 +450,20 @@ private fun HomeScreen(
         return
     }
 
+        val features=remember(home) {
+            (listOfNotNull(home?.featured)+home?.rows.orEmpty().filter {it.title.contains("Top 10",true)}.flatMap {it.items})
+                .distinctBy {it.id}.take(6)
+        }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         // Featured Hero Banner
-        home?.featured?.let { hero ->
-            item {
+        if(features.isNotEmpty()) {
+            item(key="spotlight") {
+                val pager=androidx.compose.foundation.pager.rememberPagerState { features.size }
+                androidx.compose.foundation.pager.HorizontalPager(state=pager) { page ->
+                    val hero=features[page]
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -572,8 +586,15 @@ private fun HomeScreen(
                     }
                 }
             }
-        }
 
+                if(features.size>1) Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.Center) {
+                    repeat(features.size) { index ->
+                        Box(Modifier.padding(horizontal=3.dp).size(if(index==pager.currentPage) 18.dp else 5.dp,5.dp)
+                            .clip(CircleShape).background(if(index==pager.currentPage) AccentRed else Color.DarkGray))
+                    }
+                }
+            }
+        }
         // Continue Watching Row
         if (history.isNotEmpty()) {
             item {
@@ -832,6 +853,7 @@ private fun ExploreScreen(
 
 @Composable
 private fun MyListScreen(
+    store:LocalStore,
     myList: List<KvTitle>,
     history: List<WatchProgress>,
     onSelectTitle: (KvTitle) -> Unit,
@@ -845,6 +867,14 @@ private fun MyListScreen(
     ) {
         Spacer(Modifier.height(10.dp))
         Text("My List", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        val year=java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val seconds=remember(store) { store.marker("recap_"+year) }
+        Row(Modifier.fillMaxWidth().padding(top=12.dp).clip(RoundedCornerShape(14.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xff471824),SurfaceCard))).padding(16.dp),
+            horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("$year  /  On this phone",fontWeight=FontWeight.SemiBold,color=TextSecondary)
+            Text("${seconds/3600}h ${seconds/60%60}m watched",fontWeight=FontWeight.Bold)
+        }
         Spacer(Modifier.height(14.dp))
 
         if (myList.isEmpty() && history.isEmpty()) {
@@ -1032,7 +1062,7 @@ private fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Clear Watch History", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Clear history on this device", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text("Clear", color = AccentRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             HorizontalDivider(color = Hairline)

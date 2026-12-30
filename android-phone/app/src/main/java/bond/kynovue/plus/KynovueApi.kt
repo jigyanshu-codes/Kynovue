@@ -303,9 +303,9 @@ object KynovueApi {
         }.getOrElse { false to (it.message ?: "Unreachable") }
     }
 
-    private val streamCache = mutableMapOf<String, Pair<Long, KvStream>>()
-    private val searchCache = mutableMapOf<String, List<KvTitle>>()
-    private val genreCache = mutableMapOf<String, List<KvTitle>>()
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, KvStream>>()
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, List<KvTitle>>()
+    private val genreCache = java.util.concurrent.ConcurrentHashMap<String, List<KvTitle>>()
 
     /**
      * Deduplicates titles returned by /api/search & /api/genre (upstream ID vs TMDB backfill ID).
@@ -385,7 +385,7 @@ object KynovueApi {
     suspend fun getGenre(genre: String, type: String): List<KvTitle> {
         val key = "${type.lowercase()}:${genre.lowercase()}"
         genreCache[key]?.let { return it }
-        val root = JSONObject(getJson("/api/genre?genre=${enc(genre)}&type=${enc(type)}"))
+        val root = JSONObject(getJson("/api/genre?genre=${enc(genre)}&type=${if(type=="series") "t" else "m"}"))
         val arr = root.optJSONArray("items") ?: return emptyList()
         val raw = buildList {
             for (i in 0 until arr.length()) {

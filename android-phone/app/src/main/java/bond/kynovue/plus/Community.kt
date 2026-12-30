@@ -101,7 +101,7 @@ internal fun LoginDialog() {
     var error by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     val action=if(create) "Create account" else "Sign in"
-    AlertDialog(onDismissRequest={ if(!busy) Account.login=false },containerColor=Color(0xff18181d),
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={ if(!busy) Account.login=false },containerColor=Color(0xff18181d),
         title={Text(action)},text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text("Sync your list and get release and episode reminders.",color=Color.LightGray)
@@ -149,7 +149,7 @@ internal fun Reminder(id:String, title:String, date:String?=null, detail:KvDetai
 }
 
 @Composable
-internal fun NewScreen(open:(KvTitle)->Unit) {
+internal fun NewScreen(open:(KvTitle)->Unit,join:(PlayRequest)->Unit) {
     var movies by remember { mutableStateOf<List<JSONObject>?>(null) }
     var trending by remember { mutableStateOf(emptyList<KvTitle>()) }
     val scope=rememberCoroutineScope()
@@ -160,6 +160,7 @@ internal fun NewScreen(open:(KvTitle)->Unit) {
     }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item { Text("New & Popular",fontSize=27.sp,fontWeight=FontWeight.Bold) }
+        item {JoinRoom(join)}
         if(Account.user==null) item { TextButton(onClick={Account.login=true}) { Text("Sign in for reminders",color=Color.White) } }
         items(Account.alerts.keys().asSequence().toList(),key={it}) { key ->
             val record=Account.alerts.optJSONObject(key)

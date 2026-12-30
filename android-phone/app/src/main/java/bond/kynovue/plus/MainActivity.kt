@@ -363,18 +363,9 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
         ModalBottomSheet(
             onDismissRequest = { activeTitle = null },
             sheetState = sheetState,
-            containerColor = Color(0xEF111114),
-            shape = RoundedCornerShape(topStart=18.dp,topEnd=18.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 10.dp, bottom = 6.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x44FFFFFF))
-                )
-            }
+            containerColor = Color(DetailBase),
+            shape = RoundedCornerShape(topStart=22.dp,topEnd=22.dp),
+            dragHandle = null
         ) {
             TitleDetailSheet(
                 preview = preview,
@@ -1114,144 +1105,125 @@ private fun TitleDetailSheet(
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.9f).glass(panel=true),
+            .fillMaxHeight(0.9f),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
-        // Backdrop banner
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if(detail?.type=="t") 176.dp else 215.dp)
-                    .background(BgObsidian)
-            ) {
-                val imgUrl = detail?.backdrop?.ifBlank { preview.backdrop } ?: preview.backdrop
-                KvImage(url = imgUrl, contentDescription = preview.title, modifier = Modifier.fillMaxSize())
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, SurfaceCard)))
-                )
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .size(ActionHeight).glass()
-                ) {
-                    Glyph(R.drawable.kv_close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+        item(key = "header-"+preview.id) {
+            Box(Modifier.fillMaxWidth()) {
+                val artwork = detail?.backdrop?.ifBlank { preview.backdrop } ?: preview.backdrop
+                DetailArtwork(artwork, Modifier.fillMaxWidth().height(344.dp))
+                Box(Modifier.align(Alignment.TopCenter).padding(top=9.dp)
+                    .size(36.dp,4.dp).clip(CircleShape).background(Color(0x99FFFFFF)))
+                IconButton(onClick=onClose, modifier=Modifier.align(Alignment.TopEnd)
+                    .padding(12.dp).size(ActionHeight).glass()) {
+                    Glyph(R.drawable.kv_close,"Close",Modifier.size(18.dp),Color.White)
                 }
-            }
-        }
+                Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=158.dp)) {
+                    val d = detail
+                    Text(
+                        text = d?.title ?: preview.title,
+                        color = TextPrimary,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    val meta = listOfNotNull(
+                        (d?.rating ?: preview.rating).takeIf { it.isNotBlank() }?.let { "★ $it" },
+                        (d?.year ?: preview.year).takeIf { it.isNotBlank() },
+                        (if(d!=null && d.seasons.isNotEmpty()) {
+                            if(d.seasons.size==1) "1 Season" else "${d.seasons.size} Seasons"
+                        } else d?.runtime ?: preview.runtime).takeIf { it.isNotBlank() },
+                        (d?.ua ?: preview.ua).takeIf { it.isNotBlank() }
+                    ).joinToString("  •  ")
+                    if (meta.isNotBlank()) {
+                        Text(meta, color = Color(0xffe1e1e6), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
 
-        // Title + Metadata + Actions
-        item {
-            Column(modifier = Modifier.padding(horizontal = 18.dp)) {
-                val d = detail
-                Text(
-                    text = d?.title ?: preview.title,
-                    color = TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(6.dp))
-                val meta = listOfNotNull(
-                    (d?.rating ?: preview.rating).takeIf { it.isNotBlank() }?.let { "★ $it" },
-                    (d?.year ?: preview.year).takeIf { it.isNotBlank() },
-                    (if(d!=null && d.seasons.isNotEmpty()) {
-                        if(d.seasons.size==1) "1 Season" else "${d.seasons.size} Seasons"
-                    } else d?.runtime ?: preview.runtime).takeIf { it.isNotBlank() },
-                    (d?.ua ?: preview.ua).takeIf { it.isNotBlank() }
-                ).joinToString("  •  ")
-                if (meta.isNotBlank()) {
-                    Text(meta, color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+                    Spacer(Modifier.height(14.dp))
+                    val saved = remember(preview.id,store) {store.getHistory().firstOrNull {it.parentId==preview.id && it.positionMs>5000 && (it.durationMs==0L || it.positionMs<it.durationMs-15000)}}
+                    val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
+                    val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
 
-                Spacer(Modifier.height(14.dp))
-                val saved = remember(preview.id,store) {store.getHistory().firstOrNull {it.parentId==preview.id && it.positionMs>5000 && (it.durationMs==0L || it.positionMs<it.durationMs-15000)}}
-                val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
-                val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PrimaryAction(
-                        enabled=!loading && !epsLoading && (d?.type!="t" || episodes.isNotEmpty() || saved!=null),
-                        onClick = {
-                            onPlay(
-                                PlayRequest(
-                                    parentId = preview.id,
-                                    playId = saved?.playId ?: firstPlayId,
-                                    title = d?.title ?: preview.title,
-                                    subtitle = saved?.subtitle ?: firstSub,
-                                    backdrop = d?.backdrop ?: preview.backdrop,
-                                    type = d?.type ?: preview.type,
-                                    seasonId = if(saved==null) selection.season else null
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrimaryAction(
+                            enabled=!loading && !epsLoading && (d?.type!="t" || episodes.isNotEmpty() || saved!=null),
+                            onClick = {
+                                onPlay(
+                                    PlayRequest(
+                                        parentId = preview.id,
+                                        playId = saved?.playId ?: firstPlayId,
+                                        title = d?.title ?: preview.title,
+                                        subtitle = saved?.subtitle ?: firstSub,
+                                        backdrop = d?.backdrop ?: preview.backdrop,
+                                        type = d?.type ?: preview.type,
+                                        seasonId = if(saved==null) selection.season else null
+                                    )
                                 )
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                        ) {
+                            Glyph(R.drawable.kv_play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (saved != null && saved.positionMs > 5000L) "Resume" else "Play",
+                                color = Color.Black,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White)
-                    ) {
-                        Glyph(R.drawable.kv_play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (saved != null && saved.positionMs > 5000L) "Resume" else "Play",
-                            color = Color.Black,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        }
+
+                        GlassAction(
+                            onClick = { onToggleMyList(if(d==null) preview else preview.copy(title=d.title,year=d.year,type=d.type,poster=d.poster,backdrop=d.backdrop)) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Glyph(
+                                if (isInMyList) R.drawable.kv_added_to_my_list else R.drawable.kv_add_to_my_list,
+                                contentDescription = null,
+                                tint = TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isInMyList) "Saved" else "My List", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
 
-                    GlassAction(
-                        onClick = { onToggleMyList(if(d==null) preview else preview.copy(title=d.title,year=d.year,type=d.type,poster=d.poster,backdrop=d.backdrop)) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Glyph(
-                            if (isInMyList) R.drawable.kv_added_to_my_list else R.drawable.kv_add_to_my_list,
-                            contentDescription = null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isInMyList) "Saved" else "My List", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    if (loading) {
+                        Spacer(Modifier.height(18.dp))
+                        LinearProgressIndicator(color = AccentRed, trackColor = Hairline, modifier = Modifier.fillMaxWidth())
                     }
-                }
 
-                if (loading) {
-                    Spacer(Modifier.height(18.dp))
-                    LinearProgressIndicator(color = AccentRed, trackColor = Hairline, modifier = Modifier.fillMaxWidth())
-                }
-
-                val shareContext=LocalContext.current
-                Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    GlassAction(modifier=Modifier.weight(1f),onClick={ shareContext.shareLink(KynovueApi.BASE_URL+"/title/"+android.net.Uri.encode(preview.id)) }) {
-                        Glyph(R.drawable.kv_share,modifier=Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Share",color=Color.White)
+                    val shareContext=LocalContext.current
+                    Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        GlassAction(modifier=Modifier.weight(1f),onClick={ shareContext.shareLink(KynovueApi.BASE_URL+"/title/"+android.net.Uri.encode(preview.id)) }) {
+                            Glyph(R.drawable.kv_share,modifier=Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Share",color=Color.White)
+                        }
+                        if (d!=null && d.type=="t") Reminder(d.id,d.title,detail=d,modifier=Modifier.weight(1f))
                     }
-                    if (d!=null && d.type=="t") Reminder(d.id,d.title,detail=d,modifier=Modifier.weight(1f))
-                }
-                if(d?.type=="t") {
-                    Text(if(expanded) "Hide details" else "Synopsis & cast",
-                        Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(vertical=10.dp),
-                        color=TextSecondary,fontSize=13.sp,fontWeight=FontWeight.Medium)
-                }
-                if(d?.type!="t" || expanded) {
-                    if (!d?.desc.isNullOrBlank()) {
-                        Spacer(Modifier.height(14.dp))
-                        Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
+                    if(d?.type=="t") {
+                        Text(if(expanded) "Hide details" else "Synopsis & cast",
+                            Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(vertical=10.dp),
+                            color=TextSecondary,fontSize=13.sp,fontWeight=FontWeight.Medium)
                     }
-                    if (!d?.genre.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Genres: ${d!!.genre}", color = TextMuted, fontSize = 12.sp)
-                    }
-                    if (!d?.cast.isNullOrBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Cast: ${d!!.cast}", color = TextMuted, fontSize = 12.sp)
+                    if(d?.type!="t" || expanded) {
+                        if (!d?.desc.isNullOrBlank()) {
+                            Spacer(Modifier.height(14.dp))
+                            Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
+                        }
+                        if (!d?.genre.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Genres: ${d!!.genre}", color = TextSecondary, fontSize = 12.sp)
+                        }
+                        if (!d?.cast.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("Cast: ${d!!.cast}", color = TextSecondary, fontSize = 12.sp)
+                        }
                     }
                 }
             }

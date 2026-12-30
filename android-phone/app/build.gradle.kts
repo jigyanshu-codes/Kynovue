@@ -12,8 +12,8 @@ android {
         applicationId = "bond.kynovue.plus"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.1.4"
+        versionCode = 15
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -49,7 +49,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
 
     implementation("org.jsoup:jsoup:1.18.3")
     // Networking & Async

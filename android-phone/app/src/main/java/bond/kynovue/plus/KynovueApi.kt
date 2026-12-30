@@ -408,7 +408,7 @@ object KynovueApi {
                 val s = seasonsArr.optJSONObject(i) ?: continue
                 add(KvSeason(s.optString("id"), s.optString("s"), s.optString("ep")))
             }
-        }.sortedBy { it.number.toIntOrNull() ?: 99 }
+        }.filter {it.id.isNotBlank() && it.id!="null"}.distinctBy {it.id}.sortedBy { it.number.toIntOrNull() ?: 99 }
 
         val epsArr = o.optJSONArray("episodes") ?: JSONArray()
         val episodes = parseEpisodes(epsArr)
@@ -453,7 +453,7 @@ object KynovueApi {
         return parseEpisodes(root.optJSONArray("episodes") ?: JSONArray())
     }
 
-    private fun parseEpisodes(arr: JSONArray): List<KvEpisode> = buildList {
+    private fun parseEpisodes(arr: JSONArray): List<KvEpisode> = buildList<KvEpisode> {
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
             add(
@@ -463,11 +463,13 @@ object KynovueApi {
                     title = e.optString("t").ifBlank { "Episode ${e.optString("ep")}" },
                     runtime = e.optString("time"),
                     desc = e.optString("ep_desc").ifBlank { e.optString("desc") },
-                    image = directImageUrl(e.optString("img").ifBlank { "https://imgcdn.kim/epimg/150/${e.optString("id")}.jpg" })
+                    image = listOf("img","thumb","thumbnail").asSequence()
+                        .map { directImageUrl(e.optString(it).trim().takeUnless { url -> url=="null" }) }
+                        .firstOrNull { it.startsWith("https://") }.orEmpty()
                 )
             )
         }
-    }
+    }.filter {it.id.isNotBlank() && it.id!="null"}.distinctBy {it.id}
 
     suspend fun resolveStream(playId: String): KvStream {
         streamCache[playId]?.let { (ts, cached) ->

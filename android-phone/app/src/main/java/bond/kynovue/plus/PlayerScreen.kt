@@ -17,23 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -44,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -81,10 +66,11 @@ data class PlayRequest(
     val subtitle: String = "",
     val backdrop: String = "",
     val type: String = "m",
-    val room: String = ""
+    val room: String = "",
+    val seasonId:String? = null
 )
 
-private enum class TrackSheet { NONE, QUALITY, AUDIO, SUBTITLES }
+private enum class TrackSheet { NONE, QUALITY, AUDIO, SUBTITLES, EPISODES }
 
 private data class VideoQualityOption(
     val label: String,
@@ -99,10 +85,35 @@ private data class VideoQualityOption(
 fun PlayerScreen(
     request: PlayRequest,
     store: LocalStore,
+    onEpisode:(PlayRequest)->Unit,
     onBack: () -> Unit
 ) {
+    val activity=LocalContext.current as? Activity
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity?.window?.decorView?.postDelayed({
+                activity.requestedOrientation = prevOrientation
+            }, 300)
+        }
+    }
+
+    key(request.playId) { Playback(request,store,onEpisode,onBack) }
+}
+
+@OptIn(UnstableApi::class)
+@ExperimentalMaterial3Api
+@Composable
+private fun Playback(request:PlayRequest,store:LocalStore,onEpisode:(PlayRequest)->Unit,onBack:()->Unit) {
     val context = LocalContext.current
-    val activity = context as? Activity
 
     var stream by remember { mutableStateOf<KvStream?>(null) }
     var activeSourceUrl by remember { mutableStateOf("") }
@@ -213,14 +224,7 @@ fun PlayerScreen(
         }
         player.addListener(errorListener)
 
-        val window = activity?.window
-        val prevOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-
-        onDispose {
+            onDispose {
             player.removeListener(errorListener)
             val pos = player.currentPosition.coerceAtLeast(0L)
             val dur = player.duration.coerceAtLeast(0L)
@@ -241,11 +245,6 @@ fun PlayerScreen(
             }
             store.mark(yearKey,seconds)
             player.release()
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            activity?.window?.decorView?.postDelayed({
-                activity.requestedOrientation = prevOrientation
-            }, 300)
         }
     }
 
@@ -461,13 +460,13 @@ fun PlayerScreen(
                 Text(msg, color = Color(0xFFA1A1AA), fontSize = 13.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
+                    PrimaryAction(
                         onClick = { retrySeq++ },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White)
                     ) {
                         Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
                     }
-                    Button(
+                    PrimaryAction(
                         onClick = onBack,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914))
                     ) {
@@ -513,11 +512,11 @@ fun PlayerScreen(
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(start=16.dp,end=74.dp,top=12.dp,bottom=12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    IconButton(modifier=Modifier.glass(),onClick = onBack) {
+                        Glyph(R.drawable.kv_back, contentDescription = "Back", tint = Color.White)
                     }
                     Spacer(Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -539,9 +538,15 @@ fun PlayerScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { zoomMode = !zoomMode }) {
-                        Icon(
-                            Icons.Default.AspectRatio,
+                    if(request.type=="t" && request.room.isBlank()) {
+                        IconButton(modifier=Modifier.glass(),onClick={activeSheet=TrackSheet.EPISODES}) {
+                            Glyph(R.drawable.kv_episodes,"Episodes",tint=Color.White)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    IconButton(modifier=Modifier.glass(),onClick = { zoomMode = !zoomMode }) {
+                        Glyph(
+                            if(zoomMode) R.drawable.kv_exit_fullscreen else R.drawable.kv_fullscreen,
                             contentDescription = "Zoom Mode",
                             tint = if (zoomMode) Color(0xFFE50914) else Color.White
                         )
@@ -561,7 +566,7 @@ fun PlayerScreen(
                         },
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.Replay10, contentDescription = "Back 10s", tint = Color.White, modifier = Modifier.size(36.dp))
+                        Glyph(R.drawable.kv_rewind_10, contentDescription = "Back 10s", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
 
                     if (isBuffering) {
@@ -580,8 +585,8 @@ fun PlayerScreen(
                             onClick = { if (player.isPlaying) player.pause() else player.play() },
                             modifier = Modifier.size(68.dp)
                         ) {
-                            Icon(
-                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            Glyph(
+                                if (isPlaying) R.drawable.kv_pause else R.drawable.kv_play,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = Color.White,
                                 modifier = Modifier.size(52.dp)
@@ -596,7 +601,7 @@ fun PlayerScreen(
                         },
                         modifier = Modifier.size(52.dp)
                     ) {
-                        Icon(Icons.Default.Forward10, contentDescription = "Forward 10s", tint = Color.White, modifier = Modifier.size(36.dp))
+                        Glyph(R.drawable.kv_forward_10, contentDescription = "Forward 10s", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
                 }
 
@@ -664,16 +669,16 @@ fun PlayerScreen(
 
                     Spacer(Modifier.height(6.dp))
 
-                    val hasSubOptions = subTracks.isNotEmpty() || stream?.subtitles?.isNotEmpty() == true
-                    val hasQualityOptions = videoQualities.isNotEmpty() || (stream?.sources?.size ?: 0) > 1
+
+
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ControlAction(
-                            icon = Icons.Default.Speed,
+                            icon = R.drawable.kv_speed,
                             label = "Speed (${playbackSpeed}x)",
                             onClick = {
                                 val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -684,20 +689,19 @@ fun PlayerScreen(
                         )
 
                         ControlAction(
-                            icon = Icons.Default.HighQuality,
+                            icon = R.drawable.kv_quality,
                             label = "Quality ($selectedQualityLabel)",
-                            enabled = hasQualityOptions || true,
                             onClick = { activeSheet = TrackSheet.QUALITY }
                         )
 
                         ControlAction(
-                            icon = Icons.Default.Audiotrack,
+                            icon = R.drawable.kv_volume_high,
                             label = if (audioTracks.size > 1) "Audio (${audioTracks.size})" else "Audio",
                             onClick = { activeSheet = TrackSheet.AUDIO }
                         )
 
                         ControlAction(
-                            icon = Icons.Default.Subtitles,
+                            icon = R.drawable.kv_subtitles,
                             label = if (selectedSubLabel == "Off") "Subtitles" else "CC: $selectedSubLabel",
                             onClick = { activeSheet = TrackSheet.SUBTITLES }
                         )
@@ -719,11 +723,9 @@ fun PlayerScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .width(340.dp)
+                        .width(if(activeSheet==TrackSheet.EPISODES) 464.dp else 340.dp)
                         .heightIn(max = 300.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141418))
-                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+                        .glass(panel=true)
                         .clickable(enabled = false) {}
                         .padding(18.dp)
                 ) {
@@ -732,6 +734,7 @@ fun PlayerScreen(
                             TrackSheet.QUALITY -> "Video Quality"
                             TrackSheet.AUDIO -> "Audio Language"
                             TrackSheet.SUBTITLES -> "Subtitles"
+                            TrackSheet.EPISODES -> "Episodes"
                             TrackSheet.NONE -> ""
                         },
                         color = Color.White,
@@ -740,7 +743,28 @@ fun PlayerScreen(
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if(activeSheet==TrackSheet.EPISODES) {
+                        var retry by remember {mutableIntStateOf(0)}
+                        var detail by remember {mutableStateOf<KvDetail?>(null)}
+                        var loading by remember {mutableStateOf(true)}
+                        LaunchedEffect(retry) {
+                            loading=true
+                            detail=runCatching {KynovueApi.getTitleDetail(request.parentId)}.getOrNull()
+                            loading=false
+                        }
+                        val selection=rememberEpisodes(detail,request.seasonId)
+                        val series=detail
+                        if(loading) CircularProgressIndicator()
+                        else if(series==null || (series.seasons.isEmpty() && series.episodes.isEmpty())) {
+                            GlassAction(onClick={retry++}) {Text("Retry loading episodes")}
+                        } else LazyColumn {
+                            episodeRows(series,selection,request.playId) { ep ->
+                                activeSheet=TrackSheet.NONE
+                                if(ep.id!=request.playId) onEpisode(request.copy(playId=ep.id,
+                                    subtitle="E${ep.ep} • ${ep.title}",seasonId=selection.season))
+                            }
+                        }
+                    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         when (activeSheet) {
                             TrackSheet.QUALITY -> {
                                 item {
@@ -851,7 +875,7 @@ fun PlayerScreen(
                                 }
                             }
 
-                            TrackSheet.NONE -> {}
+                            TrackSheet.EPISODES,TrackSheet.NONE -> {}
                         }
                     }
                 }
@@ -861,24 +885,25 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun ControlAction(
-    icon: ImageVector,
+private fun RowScope.ControlAction(
+    icon: Int,
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .weight(1f).height(ActionHeight).glass()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
+        Glyph(
+            icon,
             contentDescription = label,
             tint = if (enabled) Color.White else Color(0x66FFFFFF),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -896,7 +921,7 @@ private fun SheetOptionRow(label: String, selected: Boolean, onClick: () -> Unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(ActionShape)
             .background(if (selected) Color(0x33E50914) else Color(0x18FFFFFF))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -913,7 +938,7 @@ private fun SheetOptionRow(label: String, selected: Boolean, onClick: () -> Unit
             modifier = Modifier.weight(1f)
         )
         if (selected) {
-            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFFE50914), modifier = Modifier.size(18.dp))
+            Glyph(R.drawable.kv_added_to_my_list, contentDescription = null, tint = Color(0xFFE50914), modifier = Modifier.size(18.dp))
         }
     }
 }

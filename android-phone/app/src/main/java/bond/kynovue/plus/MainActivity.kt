@@ -25,19 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,12 +57,12 @@ private val TextSecondary = Color(0xFFB8B8C0)
 private val TextMuted = Color(0xFF8C8C96)
 private val Hairline = Color(0x1FFFFFFF)
 
-private enum class NavTab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Default.Home),
-    EXPLORE("Explore", Icons.Default.Explore),
-    NEW("New", Icons.Default.Star),
-    MY_LIST("My List", Icons.Default.Bookmark),
-    SETTINGS("Settings", Icons.Default.Settings)
+private enum class NavTab(val label: String, val icon: Int) {
+    HOME("Home", R.drawable.kv_home),
+    EXPLORE("Explore", R.drawable.kv_grid_view),
+    NEW("New", R.drawable.kv_new_and_hot),
+    MY_LIST("My List", R.drawable.kv_bookmark),
+    SETTINGS("Settings", R.drawable.kv_settings)
 }
 
 private val GENRES = listOf(
@@ -125,6 +111,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme(
+                typography = PhoneType,
                 colorScheme = darkColorScheme(
                     background = BgObsidian,
                     surface = SurfaceCard,
@@ -235,6 +222,7 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
     playRequest?.let { req ->
         PlayerScreen(
             request = req,
+            onEpisode = {playRequest=it},
             store = store,
             onBack = {
                 playRequest = null
@@ -254,7 +242,8 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
         containerColor = BgObsidian,
         bottomBar = {
             NavigationBar(
-                containerColor = Color(0xF209090B),
+                modifier = Modifier.glass(panel=true),
+                containerColor = Color.Transparent,
                 tonalElevation = 0.dp
             ) {
                 NavTab.entries.forEach { tab ->
@@ -263,8 +252,8 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
                         selected = selected,
                         onClick = { currentTab = tab },
                         icon = {
-                            Icon(
-                                imageVector = tab.icon,
+                            Glyph(
+                                tab.icon,
                                 contentDescription = tab.label,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -374,7 +363,8 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
         ModalBottomSheet(
             onDismissRequest = { activeTitle = null },
             sheetState = sheetState,
-            containerColor = SurfaceCard,
+            containerColor = Color(0xEF111114),
+            shape = RoundedCornerShape(topStart=18.dp,topEnd=18.dp),
             dragHandle = {
                 Box(
                     modifier = Modifier
@@ -404,27 +394,10 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
 
 @Composable
 private fun BrandWordmark(modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = "K",
-            color = AccentRed,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Black
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = "KYNOVUE",
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.sp
-        )
-        Text(
-            text = "+",
-            color = AccentRed,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Black
-        )
+    Row(modifier,verticalAlignment=Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.kv_wordmark),
+            "Kynovue",Modifier.width(112.dp).height(32.dp))
+        Text("+",color=AccentRed,fontWeight=FontWeight.Black,fontSize=22.sp)
     }
 }
 
@@ -462,11 +435,11 @@ private fun HomeScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(error, color = TextSecondary, fontSize = 13.sp)
                 Spacer(Modifier.height(18.dp))
-                Button(
+                PrimaryAction(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(containerColor = AccentRed)
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Glyph(R.drawable.kv_replay, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
@@ -530,11 +503,9 @@ private fun HomeScreen(
                         IconButton(
                             onClick = onOpenSearch,
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x6609090B))
+                                .size(ActionHeight).glass()
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = TextPrimary)
+                            Glyph(R.drawable.kv_search, contentDescription = "Search", tint = TextPrimary)
                         }
                     }
 
@@ -585,25 +556,20 @@ private fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Button(
-                                onClick = { onPlay(hero) },
+                            PrimaryAction(
+                                onClick = { onPlay(hero) },modifier=Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                                Glyph(R.drawable.kv_play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Play", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                             val saved = myList.any { it.id == hero.id }
-                            OutlinedButton(
-                                onClick = { onToggleMyList(hero) },
-                                shape = RoundedCornerShape(8.dp),
-                                border = ButtonDefaults.outlinedButtonBorder(enabled = true),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                            GlassAction(
+                                onClick = { onToggleMyList(hero) },modifier=Modifier.weight(1f),
                             ) {
-                                Icon(
-                                    if (saved) Icons.Default.Check else Icons.Default.Add,
+                                Glyph(
+                                    if (saved) R.drawable.kv_added_to_my_list else R.drawable.kv_add_to_my_list,
                                     contentDescription = null,
                                     tint = TextPrimary,
                                     modifier = Modifier.size(18.dp)
@@ -614,11 +580,9 @@ private fun HomeScreen(
                             IconButton(
                                 onClick = { onSelectTitle(hero) },
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x28FFFFFF))
+                                    .size(ActionHeight).glass()
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = "Info", tint = TextPrimary)
+                                Glyph(R.drawable.kv_info, contentDescription = "Info", tint = TextPrimary)
                             }
                         }
                     }
@@ -646,7 +610,7 @@ private fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .width(190.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ActionShape)
                                     .background(SurfaceCard)
                                     .clickable { onResumeHistory(h) }
                             ) {
@@ -656,11 +620,10 @@ private fun HomeScreen(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .align(Alignment.Center)
-                                            .clip(CircleShape)
-                                            .background(Color(0xAA09090B)),
+                                            .glass(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                        Glyph(R.drawable.kv_play, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                                     }
                                     // Progress bar
                                     Box(
@@ -775,7 +738,9 @@ private fun ExploreScreen(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
             Text("Explore", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            TextButton(enabled=results.isNotEmpty(),onClick={results.randomOrNull()?.let(onSelectTitle)}) {
+            GlassAction(enabled=results.isNotEmpty(),onClick={results.randomOrNull()?.let(onSelectTitle)}) {
+                Glyph(R.drawable.kv_shuffle,modifier=Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
                 Text("Pick for me",color=if(results.isEmpty()) TextMuted else Color(0xffff737a))
             }
         }
@@ -785,16 +750,16 @@ private fun ExploreScreen(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text("Search movies, series...", color = TextMuted) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
+            leadingIcon = { Glyph(R.drawable.kv_search, contentDescription = null, tint = TextSecondary) },
             trailingIcon = {
                 if (query.isNotBlank()) {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = TextSecondary)
+                        Glyph(R.drawable.kv_close, contentDescription = "Clear", tint = TextSecondary)
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = ActionShape,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SurfaceElevated,
                 unfocusedContainerColor = SurfaceCard,
@@ -809,9 +774,9 @@ private fun ExploreScreen(
         if (query.isBlank()) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected=mediaType=="all",onClick={mediaType="all"},label={Text("All")},
+                FilterChip(shape=ActionShape,selected=mediaType=="all",onClick={mediaType="all"},label={Text("All")},
                     colors=FilterChipDefaults.filterChipColors(selectedContainerColor=AccentRed,selectedLabelColor=Color.White,containerColor=SurfaceCard,labelColor=TextSecondary))
-                FilterChip(
+                FilterChip(shape=ActionShape,
                     selected = mediaType == "movie",
                     onClick = { mediaType = "movie" },
                     label = { Text("Movies") },
@@ -822,7 +787,7 @@ private fun ExploreScreen(
                         labelColor = TextSecondary
                     )
                 )
-                FilterChip(
+                FilterChip(shape=ActionShape,
                     selected = mediaType == "series",
                     onClick = { mediaType = "series" },
                     label = { Text("Shows") },
@@ -849,9 +814,9 @@ private fun ExploreScreen(
                     val sel = selectedGenre == path
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(ActionShape)
                             .background(if (sel) Color.White else SurfaceCard)
-                            .border(1.dp, if (sel) Color.White else Hairline, RoundedCornerShape(20.dp))
+                            .border(1.dp, if (sel) Color.White else Hairline, ActionShape)
                             .clickable { selectedGenre = path }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
@@ -960,7 +925,7 @@ private fun MyListScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(ActionShape)
                             .background(SurfaceCard)
                             .clickable { onResumeHistory(h) }
                             .padding(8.dp),
@@ -997,7 +962,7 @@ private fun MyListScreen(
                                 fontSize = 12.sp
                             )
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = TextPrimary)
+                        Glyph(R.drawable.kv_play, contentDescription = "Resume", tint = TextPrimary)
                     }
                 }
             }
@@ -1031,7 +996,7 @@ private fun SettingsScreen(
         Spacer(Modifier.height(6.dp))
         Text("Sync My List, viewing progress and reminders.",color=TextSecondary,fontSize=13.sp)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={
+            PrimaryAction(onClick={
                 if(Account.user==null) Account.login=true
                 else accountScope.launch {
                     runCatching { send("/api/auth/logout",JSONObject()) }
@@ -1039,7 +1004,7 @@ private fun SettingsScreen(
                     Account.load(null)
                 }
             }) {Text(if(Account.user==null) "Sign in" else "Sign out",color=Color.White)}
-            OutlinedButton(onClick={ context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(KynovueApi.BASE_URL))) }) { Text("Website",color=Color.White) }
+            GlassAction(onClick={ context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(KynovueApi.BASE_URL))) }) { Text("Website",color=Color.White) }
         }
         Spacer(Modifier.height(18.dp))
         Text("Default Audio Language", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -1049,11 +1014,11 @@ private fun SettingsScreen(
                 val sel = audioPref == code
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ActionShape)
                         .background(if (sel) AccentRed else SurfaceCard)
-                        .border(1.dp, if (sel) AccentRed else Hairline, RoundedCornerShape(10.dp))
-                        .clickable { onAudioPrefChange(code) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .border(1.dp, if (sel) AccentRed else Hairline, ActionShape)
+                        .heightIn(min=ActionHeight).clickable { onAudioPrefChange(code) }
+                        .padding(horizontal = 12.dp),contentAlignment=Alignment.Center
                 ) {
                     Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
@@ -1135,29 +1100,21 @@ private fun TitleDetailSheet(
     onPlay: (PlayRequest) -> Unit,
     onClose: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     var detail by remember(preview.id) { mutableStateOf<KvDetail?>(null) }
     var loading by remember(preview.id) { mutableStateOf(true) }
-    var selectedSeasonId by remember(preview.id) { mutableStateOf<String?>(null) }
-    var episodes by remember(preview.id) { mutableStateOf<List<KvEpisode>>(emptyList()) }
-    var epsLoading by remember(preview.id) { mutableStateOf(false) }
-
+    var expanded by remember(preview.id) { mutableStateOf(false) }
+    val selection=rememberEpisodes(detail)
+    val episodes=selection.episodes
+    val epsLoading=selection.loading
     LaunchedEffect(preview.id) {
-        loading = true
-
-        runCatching { KynovueApi.getTitleDetail(preview.id) }
-            .onSuccess { d ->
-                detail = d
-                selectedSeasonId = d.seasons.firstOrNull()?.id
-                episodes = d.episodes.distinctBy {it.id}
-            }
-        loading = false
+        detail=runCatching { KynovueApi.getTitleDetail(preview.id) }.getOrNull()
+        loading=false
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.88f),
+            .fillMaxHeight(0.9f).glass(panel=true),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
         // Backdrop banner
@@ -1165,7 +1122,7 @@ private fun TitleDetailSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(215.dp)
+                    .height(if(detail?.type=="t") 176.dp else 215.dp)
                     .background(BgObsidian)
             ) {
                 val imgUrl = detail?.backdrop?.ifBlank { preview.backdrop } ?: preview.backdrop
@@ -1182,11 +1139,9 @@ private fun TitleDetailSheet(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x9909090B))
+                        .size(ActionHeight).glass()
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Glyph(R.drawable.kv_close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1223,7 +1178,7 @@ private fun TitleDetailSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    PrimaryAction(
                         enabled=!loading && !epsLoading && (d?.type!="t" || episodes.isNotEmpty() || saved!=null),
                         onClick = {
                             onPlay(
@@ -1233,32 +1188,30 @@ private fun TitleDetailSheet(
                                     title = d?.title ?: preview.title,
                                     subtitle = saved?.subtitle ?: firstSub,
                                     backdrop = d?.backdrop ?: preview.backdrop,
-                                    type = d?.type ?: preview.type
+                                    type = d?.type ?: preview.type,
+                                    seasonId = if(saved==null) selection.season else null
                                 )
                             )
                         },
-                        modifier = Modifier.weight(1.3f).height(46.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White)
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                        Glyph(R.drawable.kv_play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (saved != null && saved.positionMs > 5000L) "Resume ${fmtTime(saved.positionMs)}" else "Play",
+                            text = if (saved != null && saved.positionMs > 5000L) "Resume" else "Play",
                             color = Color.Black,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    Button(
+                    GlassAction(
                         onClick = { onToggleMyList(if(d==null) preview else preview.copy(title=d.title,year=d.year,type=d.type,poster=d.poster,backdrop=d.backdrop)) },
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevated)
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Icon(
-                            if (isInMyList) Icons.Default.Check else Icons.Default.Add,
+                        Glyph(
+                            if (isInMyList) R.drawable.kv_added_to_my_list else R.drawable.kv_add_to_my_list,
                             contentDescription = null,
                             tint = TextPrimary,
                             modifier = Modifier.size(18.dp)
@@ -1274,118 +1227,41 @@ private fun TitleDetailSheet(
                 }
 
                 val shareContext=LocalContext.current
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick={ shareContext.shareLink(KynovueApi.BASE_URL+"/title/"+android.net.Uri.encode(preview.id)) }) {
-                        Text("Share ↗",color=Color.White)
+                Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    GlassAction(modifier=Modifier.weight(1f),onClick={ shareContext.shareLink(KynovueApi.BASE_URL+"/title/"+android.net.Uri.encode(preview.id)) }) {
+                        Glyph(R.drawable.kv_share,modifier=Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share",color=Color.White)
                     }
-                    if (d!=null && d.type=="t") Reminder(d.id,d.title,detail=d)
+                    if (d!=null && d.type=="t") Reminder(d.id,d.title,detail=d,modifier=Modifier.weight(1f))
                 }
-                if (!d?.desc.isNullOrBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
+                if(d?.type=="t") {
+                    Text(if(expanded) "Hide details" else "Synopsis & cast",
+                        Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(vertical=10.dp),
+                        color=TextSecondary,fontSize=13.sp,fontWeight=FontWeight.Medium)
                 }
-                if (!d?.genre.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Genres: ${d!!.genre}", color = TextMuted, fontSize = 12.sp)
-                }
-                if (!d?.cast.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("Cast: ${d!!.cast}", color = TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if(d?.type!="t" || expanded) {
+                    if (!d?.desc.isNullOrBlank()) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                    if (!d?.genre.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Genres: ${d!!.genre}", color = TextMuted, fontSize = 12.sp)
+                    }
+                    if (!d?.cast.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Cast: ${d!!.cast}", color = TextMuted, fontSize = 12.sp)
+                    }
                 }
             }
         }
 
-        // Seasons & Episodes (for Series)
-        val seasons = detail?.seasons.orEmpty()
-        if (seasons.isNotEmpty()) {
-            item {
-                Column(modifier = Modifier.padding(top = 18.dp)) {
-                    Text(
-                        "Episodes",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 18.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(seasons, key = { it.id }) { s ->
-                            val sel = s.id == selectedSeasonId
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (sel) AccentRed else SurfaceElevated)
-                                    .clickable {
-                                        selectedSeasonId = s.id
-                                        episodes = emptyList()
-                                        epsLoading = true
-                                        scope.launch {
-                                            val loaded = runCatching { KynovueApi.getEpisodes(s.id, preview.id) }
-                                                .getOrDefault(emptyList())
-                                            if (selectedSeasonId == s.id) {
-                                                episodes = loaded.distinctBy { it.id }
-                                                epsLoading = false
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Text("Season ${s.number}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    if (epsLoading) {
-                        LinearProgressIndicator(
-                            color = AccentRed,
-                            trackColor = Hairline,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
-                        )
-                    }
-                }
-            }
-
-            items(episodes, key = { it.id }) { ep ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onPlay(
-                                PlayRequest(
-                                    parentId = preview.id,
-                                    playId = ep.id,
-                                    title = detail?.title ?: preview.title,
-                                    subtitle = "E${ep.ep} • ${ep.title}",
-                                    backdrop = detail?.backdrop ?: preview.backdrop,
-                                    type = "t"
-                                )
-                            )
-                        }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(100.dp,58.dp).clip(RoundedCornerShape(8.dp)).background(SurfaceElevated)) {
-                        KvImage(ep.image,ep.title,Modifier.fillMaxSize())
-                        Text("E"+ep.ep,color=TextPrimary,fontSize=11.sp,fontWeight=FontWeight.Bold,
-                            modifier=Modifier.align(Alignment.BottomStart).background(Color(0xbb000000)).padding(horizontal=5.dp,vertical=2.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(ep.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (ep.runtime.isNotBlank() || ep.desc.isNotBlank()) {
-                            Text(
-                                text = listOfNotNull(ep.runtime.takeIf { it.isNotBlank() }, ep.desc.takeIf { it.isNotBlank() }).joinToString(" • "),
-                                color = TextMuted,
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Play episode", tint = TextSecondary)
+        detail?.let { series ->
+            if(series.seasons.isNotEmpty() || episodes.isNotEmpty()) {
+                episodeRows(series,selection) { ep ->
+                    onPlay(PlayRequest(preview.id,ep.id,series.title,"E${ep.ep} • ${ep.title}",
+                        series.backdrop.ifBlank {preview.backdrop},"t",seasonId=selection.season))
                 }
             }
         }
@@ -1436,7 +1312,7 @@ internal fun LandscapeCard(item: KvTitle, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(98.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ActionShape)
                 .background(SurfaceCard)
         ) {
             KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
@@ -1450,7 +1326,7 @@ internal fun LandscapeCard(item: KvTitle, onClick: () -> Unit) {
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
+                    Glyph(R.drawable.kv_star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(item.rating, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -1487,7 +1363,7 @@ private fun Top10Card(rank: Int, item: KvTitle, onClick: () -> Unit) {
             modifier = Modifier
                 .width(164.dp)
                 .height(96.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ActionShape)
                 .background(SurfaceCard)
         ) {
             KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
@@ -1520,7 +1396,7 @@ private fun GridCard(item: KvTitle, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ActionShape)
                 .background(SurfaceCard)
         ) {
             KvImage(url = item.backdrop.ifBlank { item.poster }, contentDescription = item.title, modifier = Modifier.fillMaxSize())
@@ -1534,7 +1410,7 @@ private fun GridCard(item: KvTitle, onClick: () -> Unit) {
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
+                    Glyph(R.drawable.kv_star, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(10.dp))
                     Spacer(Modifier.width(2.dp))
                     Text(item.rating, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }

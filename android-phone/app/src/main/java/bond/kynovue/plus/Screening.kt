@@ -21,14 +21,14 @@ internal fun JoinRoom(onJoin:(PlayRequest)->Unit) {
     var visible by remember { mutableStateOf(false) }
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    OutlinedButton(onClick={visible=true}) {Text("Join Watch Together",color=Color.White)}
-    if(visible) AlertDialog(onDismissRequest={visible=false},title={Text("Join room")},text={
+    GlassAction(onClick={visible=true}) {Text("Join Watch Together",color=Color.White)}
+    if(visible) AlertDialog(shape=PanelShape,onDismissRequest={visible=false},title={Text("Join room")},text={
         Column {
             Text("Paste a Kynovue invite. Playback will follow the host.")
             OutlinedTextField(invite,{invite=it.take(120)},label={Text("Invite link or room code")},singleLine=true)
         }
     },confirmButton={
-        Button(enabled=!busy,onClick={
+        PrimaryAction(enabled=!busy,onClick={
             busy=true
             scope.launch {
                 runCatching {
@@ -42,7 +42,7 @@ internal fun JoinRoom(onJoin:(PlayRequest)->Unit) {
                 busy=false
             }
         }) {Text("Join")}
-    },dismissButton={TextButton(onClick={visible=false}){Text("Cancel")}})
+    },dismissButton={TextButton(shape=ActionShape,onClick={visible=false}){Text("Cancel")}})
 }
 
 @Composable
@@ -89,20 +89,21 @@ internal fun BoxScope.Screening(player:Player, request:PlayRequest, store:LocalS
             delay(2000)
         }
     }
-    if(show) TextButton(onClick={settings=true},modifier=Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top=64.dp,end=12.dp),
-        colors=ButtonDefaults.textButtonColors(containerColor=Color(0xbb19191d))) {
-        Text(if(room.isBlank()) "Watch Together  ·  Skip" else "Room active",color=Color.White)
+    if(show) IconButton(onClick={settings=true},modifier=Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+        .padding(top=12.dp,end=16.dp).size(ActionHeight).glass()) {
+        Glyph(R.drawable.kv_settings,"Watch Together and skip options",
+            tint=if(room.isBlank()) Color.White else Color(0xffff626b))
     }
     val opening=position<intro && intro<duration/2
     val closing=position>=credits && credits>duration/2 && position<duration-1000
-    if(opening||closing) Button(onClick={player.seekTo(if(opening) intro else duration)},
+    if(opening||closing) PrimaryAction(onClick={player.seekTo(if(opening) intro else duration)},
         modifier=Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end=18.dp,bottom=94.dp),
         colors=ButtonDefaults.buttonColors(containerColor=Color.White)) {
         Text(if(opening) "Skip Intro" else "Skip Credits",color=Color.Black)
     }
-    if(settings) AlertDialog(onDismissRequest={settings=false},title={Text("Playback options")},text={
+    if(settings) AlertDialog(shape=PanelShape,onDismissRequest={settings=false},title={Text("Playback options")},text={
         Column {
-            if(room.isBlank()) Button(enabled=!busy,onClick={
+            if(room.isBlank()) PrimaryAction(enabled=!busy,onClick={
                 busy=true
                 scope.launch {
                     runCatching {send(endpoint,snapshot())}.onSuccess {
@@ -114,8 +115,8 @@ internal fun BoxScope.Screening(player:Player, request:PlayRequest, store:LocalS
                 }
             }) { Text("Start Watch Together") }
             else Row {
-                if(host.isNotBlank()) TextButton(onClick={context.shareLink("https://kynovue.bond/player#room="+room)}) {Text("Invite",color=Color.White)}
-                TextButton(onClick={
+                if(host.isNotBlank()) TextButton(shape=ActionShape,onClick={context.shareLink("https://kynovue.bond/player#room="+room)}) {Text("Invite",color=Color.White)}
+                TextButton(shape=ActionShape,onClick={
                     val token=host
                     val key=room
                     room="";host=""
@@ -123,11 +124,11 @@ internal fun BoxScope.Screening(player:Player, request:PlayRequest, store:LocalS
                 }) {Text(if(host.isBlank()) "Leave room" else "End room",color=Color.White)}
             }
             Text("Pause at the end of the intro or beginning of the credits to save a skip point.",color=Color.LightGray)
-            if(position in 1L until duration/2) TextButton(onClick={intro=position;store.mark(introKey,intro);settings=false}) { Text("Intro ends here",color=Color.White) }
-            if(position>duration/2 && position<duration) TextButton(onClick={credits=position;store.mark(endKey,credits);settings=false}) { Text("Credits begin here",color=Color.White) }
-            if(intro>0 || credits>0) TextButton(onClick={intro=0;credits=0;store.mark(introKey,0);store.mark(endKey,0)}) {Text("Reset skip points",color=Color.White)}
+            if(position in 1L until duration/2) TextButton(shape=ActionShape,onClick={intro=position;store.mark(introKey,intro);settings=false}) { Text("Intro ends here",color=Color.White) }
+            if(position>duration/2 && position<duration) TextButton(shape=ActionShape,onClick={credits=position;store.mark(endKey,credits);settings=false}) { Text("Credits begin here",color=Color.White) }
+            if(intro>0 || credits>0) TextButton(shape=ActionShape,onClick={intro=0;credits=0;store.mark(introKey,0);store.mark(endKey,0)}) {Text("Reset skip points",color=Color.White)}
         }
-    },confirmButton={TextButton(onClick={settings=false}){Text("Done",color=Color.White)}})
+    },confirmButton={TextButton(shape=ActionShape,onClick={settings=false}){Text("Done",color=Color.White)}})
 }
 
 internal suspend fun syncHistory(entry:WatchProgress) {

@@ -101,7 +101,7 @@ internal fun LoginDialog() {
     var error by remember { mutableStateOf(false) }
     val scope=rememberCoroutineScope()
     val action=if(create) "Create account" else "Sign in"
-    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={ if(!busy) Account.login=false },containerColor=Color(0xff18181d),
+    AlertDialog(shape=PanelShape,properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={ if(!busy) Account.login=false },containerColor=Color(0xff18181d),
         title={Text(action)},text={
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text("Sync your list and get release and episode reminders.",color=Color.LightGray)
@@ -110,7 +110,7 @@ internal fun LoginDialog() {
                 if(error) Text("Couldn’t complete that request. Check your details and try again.",color=Color(0xffff9090))
             }
         },confirmButton={
-            Button(enabled=!busy && email.isNotBlank() && password.length>=6,onClick={
+            PrimaryAction(enabled=!busy && email.isNotBlank() && password.length>=6,onClick={
                 busy=true
                 scope.launch {
                     val route=if(create) "register" else "login"
@@ -120,16 +120,16 @@ internal fun LoginDialog() {
                     busy=false
                 }
             }) { Text(if(busy) "Please wait…" else action) }
-        },dismissButton={ TextButton(enabled=!busy,onClick={create=!create;error=false}) {Text(if(create) "Sign in" else "Create account",color=Color.White)} })
+        },dismissButton={ TextButton(shape=ActionShape,enabled=!busy,onClick={create=!create;error=false}) {Text(if(create) "Sign in" else "Create account",color=Color.White)} })
 }
 
 @Composable
-internal fun Reminder(id:String, title:String, date:String?=null, detail:KvDetail?=null) {
+internal fun Reminder(id:String, title:String, date:String?=null, detail:KvDetail?=null, modifier:Modifier=Modifier) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var busy by remember(id) { mutableStateOf(false) }
     val saved=Account.alerts.has(id)
-    OutlinedButton(enabled=!busy,onClick={
+    GlassAction(modifier=modifier,enabled=!busy,onClick={
         if(Account.user==null) Account.login=true
         else {
             busy=true
@@ -145,7 +145,10 @@ internal fun Reminder(id:String, title:String, date:String?=null, detail:KvDetai
                 busy=false
             }
         }
-    }) {Text(if(busy) "Saving…" else if(saved) "Reminder set ✓" else if(date!=null) "Remind me" else "Follow series",color=Color.White)}
+    }) {
+        Glyph(if(saved) R.drawable.kv_reminder_set else R.drawable.kv_remind_me,modifier=Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if(busy) "Saving…" else if(saved) "Reminder set" else if(date!=null) "Remind me" else "Follow series",color=Color.White)}
 }
 
 @Composable
@@ -161,15 +164,15 @@ internal fun NewScreen(open:(KvTitle)->Unit,join:(PlayRequest)->Unit) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(16.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item { Text("New & Popular",fontSize=27.sp,fontWeight=FontWeight.Bold) }
         item {JoinRoom(join)}
-        if(Account.user==null) item { TextButton(onClick={Account.login=true}) { Text("Sign in for reminders",color=Color.White) } }
+        if(Account.user==null) item { GlassAction(onClick={Account.login=true}) { Text("Sign in for reminders",color=Color.White) } }
         items(Account.alerts.keys().asSequence().toList(),key={it}) { key ->
             val record=Account.alerts.optJSONObject(key)
-            if(record!=null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xff24191e)).padding(12.dp)) {
+            if(record!=null) Row(Modifier.fillMaxWidth().glass(panel=true).padding(12.dp)) {
                 Column(Modifier.weight(1f).clickable {open(KvTitle(key,record.optString("title")))}) {
                     Text(record.optString("alert").ifBlank { record.optString("date").ifBlank {"Following"} },color=Color(0xffff9299),fontSize=12.sp)
                     Text(record.optString("title"),fontWeight=FontWeight.Bold)
                 }
-                TextButton(onClick={scope.launch {runCatching {Account.update(key,null)}.onFailure {context.message("Couldn’t remove reminder")} }}) {Text("Remove",color=Color.LightGray)}
+                TextButton(shape=ActionShape,onClick={scope.launch {runCatching {Account.update(key,null)}.onFailure {context.message("Couldn’t remove reminder")} }}) {Text("Remove",color=Color.LightGray)}
             }
         }
         if(trending.isNotEmpty()) item {
@@ -181,7 +184,7 @@ internal fun NewScreen(open:(KvTitle)->Unit,join:(PlayRequest)->Unit) {
         if(movies==null) item {LinearProgressIndicator(Modifier.fillMaxWidth())}
         if(movies?.isEmpty()==true) item {Text("No upcoming releases available right now.")}
         items(movies.orEmpty()) { m ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xff141418))) {
+            Column(Modifier.fillMaxWidth().glass(panel=true)) {
                 AsyncImage(m.optString("image"),m.optString("title"),Modifier.fillMaxWidth().aspectRatio(1.78f),contentScale=ContentScale.Crop)
                 Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

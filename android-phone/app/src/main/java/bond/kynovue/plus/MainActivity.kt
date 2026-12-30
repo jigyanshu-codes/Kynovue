@@ -488,7 +488,7 @@ private fun HomeScreen(
             item(key="spotlight") {
                 val pager=androidx.compose.foundation.pager.rememberPagerState { features.size }
                 androidx.compose.foundation.pager.HorizontalPager(state=pager) { page ->
-                    val hero=features[page]
+                    val hero=features.getOrNull(page) ?: return@HorizontalPager
                     var logo by remember(hero.id) {mutableStateOf("")}
                     var logoReady by remember(hero.id) {mutableStateOf(false)}
                     LaunchedEffect(hero.id) {
@@ -557,17 +557,19 @@ private fun HomeScreen(
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if(logo.startsWith("https://")) AsyncImage(model=logo,contentDescription=hero.title,
-                            modifier=Modifier.width(225.dp).height(if(logoReady) 80.dp else 1.dp),
-                            contentScale=ContentScale.Fit,onSuccess={logoReady=true})
-                        if(!logoReady) Text(
-                            text = hero.title,
-                            color = TextPrimary,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(Modifier.fillMaxWidth().height(84.dp),contentAlignment=Alignment.Center) {
+                            if(logo.startsWith("https://")) {
+                                val ctx=LocalContext.current
+                                val model=remember(logo) {
+                                    ImageRequest.Builder(ctx).data(logo).size(840,320).crossfade(false).build()
+                                }
+                                AsyncImage(model=model,contentDescription=hero.title,
+                                    modifier=Modifier.width(238.dp).height(82.dp),
+                                    contentScale=ContentScale.Fit,onSuccess={logoReady=true})
+                            }
+                            if(!logoReady) Text(hero.title,color=TextPrimary,fontSize=28.sp,fontWeight=FontWeight.Black,
+                                maxLines=2,overflow=TextOverflow.Ellipsis)
+                        }
                         Spacer(Modifier.height(6.dp))
                         val meta = listOfNotNull(
                             hero.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
@@ -1147,7 +1149,7 @@ private fun TitleDetailSheet(
             .onSuccess { d ->
                 detail = d
                 selectedSeasonId = d.seasons.firstOrNull()?.id
-                episodes = d.episodes
+                episodes = d.episodes.distinctBy {it.id}
             }
         loading = false
     }
@@ -1203,7 +1205,9 @@ private fun TitleDetailSheet(
                 val meta = listOfNotNull(
                     (d?.rating ?: preview.rating).takeIf { it.isNotBlank() }?.let { "★ $it" },
                     (d?.year ?: preview.year).takeIf { it.isNotBlank() },
-                    (d?.runtime ?: preview.runtime).takeIf { it.isNotBlank() },
+                    (if(d!=null && d.seasons.isNotEmpty()) {
+                        if(d.seasons.size==1) "1 Season" else "${d.seasons.size} Seasons"
+                    } else d?.runtime ?: preview.runtime).takeIf { it.isNotBlank() },
                     (d?.ua ?: preview.ua).takeIf { it.isNotBlank() }
                 ).joinToString("  •  ")
                 if (meta.isNotBlank()) {
@@ -1211,7 +1215,7 @@ private fun TitleDetailSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                val saved = remember(preview.id) {store.getHistory().firstOrNull {it.parentId==preview.id}}
+                val saved = remember(preview.id,store) {store.getHistory().firstOrNull {it.parentId==preview.id && it.positionMs>5000 && (it.durationMs==0L || it.positionMs<it.durationMs-15000)}}
                 val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
                 val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
 
@@ -1220,6 +1224,7 @@ private fun TitleDetailSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
+                        enabled=!loading && !epsLoading && (d?.type!="t" || episodes.isNotEmpty() || saved!=null),
                         onClick = {
                             onPlay(
                                 PlayRequest(
@@ -1315,11 +1320,15 @@ private fun TitleDetailSheet(
                                     .background(if (sel) AccentRed else SurfaceElevated)
                                     .clickable {
                                         selectedSeasonId = s.id
+                                        episodes = emptyList()
                                         epsLoading = true
                                         scope.launch {
-                                            episodes = runCatching { KynovueApi.getEpisodes(s.id, preview.id) }
+                                            val loaded = runCatching { KynovueApi.getEpisodes(s.id, preview.id) }
                                                 .getOrDefault(emptyList())
-                                            epsLoading = false
+                                            if (selectedSeasonId == s.id) {
+                                                episodes = loaded.distinctBy { it.id }
+                                                epsLoading = false
+                                            }
                                         }
                                     }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1358,14 +1367,10 @@ private fun TitleDetailSheet(
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceElevated),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(ep.ep, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.size(100.dp,58.dp).clip(RoundedCornerShape(8.dp)).background(SurfaceElevated)) {
+                        KvImage(ep.image,ep.title,Modifier.fillMaxSize())
+                        Text("E"+ep.ep,color=TextPrimary,fontSize=11.sp,fontWeight=FontWeight.Bold,
+                            modifier=Modifier.align(Alignment.BottomStart).background(Color(0xbb000000)).padding(horizontal=5.dp,vertical=2.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {

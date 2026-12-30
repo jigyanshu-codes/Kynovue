@@ -37,7 +37,8 @@ data class KvEpisode(
     val ep: String,
     val title: String,
     val runtime: String,
-    val desc: String
+    val desc: String,
+    val image: String
 )
 
 data class KvDetail(
@@ -461,7 +462,8 @@ object KynovueApi {
                     ep = e.optString("ep"),
                     title = e.optString("t").ifBlank { "Episode ${e.optString("ep")}" },
                     runtime = e.optString("time"),
-                    desc = e.optString("ep_desc")
+                    desc = e.optString("ep_desc").ifBlank { e.optString("desc") },
+                    image = directImageUrl(e.optString("img").ifBlank { "https://imgcdn.kim/epimg/150/${e.optString("id")}.jpg" })
                 )
             )
         }

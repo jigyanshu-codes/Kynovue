@@ -66,7 +66,6 @@ data class KvStream(
     val sources: List<KvSource>,
     val subtitles: List<KvSubtitle>,
     val mode: String,
-    val cookieHeader: String,
     val userAgent: String
 )
 
@@ -75,6 +74,23 @@ object KynovueApi {
     const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13; M2004J19C) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+    private var vault: PrivateStore? = null
+    fun initialize(context: android.content.Context) {
+        if (vault != null) return
+        vault = PrivateStore(context)
+        val saved = vault?.getString("auth", null) ?: return
+        val cookie = Cookie.parse(Request.Builder().url(BASE_URL).build().url, saved) ?: return
+        if (cookie.name == "kv_auth" && cookie.expiresAt > System.currentTimeMillis())
+            synchronized(cookieStore) { cookieStore["kynovue.bond"] = mutableListOf(cookie) }
+    }
+    fun forgetSession() {
+        synchronized(cookieStore) {
+            cookieStore.clear()
+            csrfToken = ""
+            sessionReady = false
+            vault?.remove("auth")
+        }
+    }
     private val cookieStore = mutableMapOf<String, MutableList<Cookie>>()
     @Volatile private var csrfToken: String = ""
     @Volatile private var sessionReady: Boolean = false
@@ -91,7 +107,7 @@ object KynovueApi {
             // (35x faster segments + skips Oracle VM hop on variant playlists too!).
             // Automatically falls back to the proxied URL if direct CDN ever rejects.
             val path = orig.url.encodedPath
-            if (orig.url.host.endsWith("kynovue.bond") && (path == "/api/hls-seg" || path == "/api/hls-proxy")) {
+            if ((orig.url.host == "kynovue.bond" && orig.url.port == 443) && (path == "/api/hls-seg" || path == "/api/hls-proxy")) {
                 val directTarget = orig.url.queryParameter("url")
                 if (!directTarget.isNullOrBlank() && directTarget.startsWith("https://")) {
                     val directReq = orig.newBuilder()
@@ -109,7 +125,7 @@ object KynovueApi {
                 }
             }
 
-            val isKv = orig.url.host.endsWith("kynovue.bond")
+            val isKv = (orig.url.host == "kynovue.bond" && orig.url.port == 443)
             val req = if (isKv) {
                 orig.newBuilder()
                     .header("User-Agent", USER_AGENT)
@@ -122,12 +138,24 @@ object KynovueApi {
             }
             chain.proceed(req)
         }
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            check(req.url.isHttps)
+            val trusted = req.url.host == "kynovue.bond" && req.url.port == 443
+            val clean = if (trusted) req else req.newBuilder()
+                .removeHeader("x-kv-token").removeHeader("Authorization").removeHeader("Cookie").build()
+            chain.proceed(clean)
+        }
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                if (!url.isHttps || url.host != "kynovue.bond" || url.port != 443) return
                 synchronized(cookieStore) {
                     val list = cookieStore.getOrPut(url.host) { mutableListOf() }
                     for (c in cookies) {
                         list.removeAll { it.name == c.name }
+                        if (c.name == "kv_auth") vault?.putString("auth", c.toString())
+                        if (c.expiresAt <= System.currentTimeMillis()) continue
                         list.add(c)
                         if (c.name == "kv_csrf") {
                             csrfToken = runCatching { URLDecoder.decode(c.value, "UTF-8") }.getOrDefault(c.value)
@@ -138,7 +166,7 @@ object KynovueApi {
 
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
                 synchronized(cookieStore) {
-                    return cookieStore[url.host]?.filter { it.expiresAt > System.currentTimeMillis() } ?: emptyList()
+                    return cookieStore[url.host]?.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() } ?: emptyList()
                 }
             }
         })
@@ -174,12 +202,6 @@ object KynovueApi {
         return absoluteUrl(raw)
     }
 
-    fun getCookieHeader(): String {
-        synchronized(cookieStore) {
-            return cookieStore["kynovue.bond"]?.joinToString("; ") { "${it.name}=${it.value}" } ?: ""
-        }
-    }
-
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
 
     suspend fun ensureSession(force: Boolean = false) = withContext(Dispatchers.IO) {
@@ -195,7 +217,7 @@ object KynovueApi {
         }
     }
 
-    private suspend fun getJson(path: String): String = withContext(Dispatchers.IO) {
+    internal suspend fun getJson(path: String): String = withContext(Dispatchers.IO) {
         ensureSession()
         val req = Request.Builder()
             .url(absoluteUrl(path))
@@ -217,7 +239,7 @@ object KynovueApi {
         }
     }
 
-    private suspend fun postJson(path: String, jsonBody: String): String = withContext(Dispatchers.IO) {
+    internal suspend fun postJson(path: String, jsonBody: String): String = withContext(Dispatchers.IO) {
         ensureSession()
         val body = jsonBody.toRequestBody("application/json".toMediaType())
         val req = Request.Builder()
@@ -241,7 +263,7 @@ object KynovueApi {
         }
     }
 
-    private fun parseTitle(o: JSONObject): KvTitle {
+    internal fun parseTitle(o: JSONObject): KvTitle {
         val id = o.optString("id")
         val cdnFallback = if (id.isNotBlank()) "https://imgcdn.kim/poster/h/$id.jpg" else ""
         val rawPoster = o.optString("poster").ifBlank { cdnFallback.ifBlank { "/api/poster/$id.svg" } }
@@ -498,7 +520,6 @@ object KynovueApi {
             sources = sourcesList,
             subtitles = subs,
             mode = mode,
-            cookieHeader = getCookieHeader(),
             userAgent = USER_AGENT
         )
         streamCache[playId] = System.currentTimeMillis() to resolved

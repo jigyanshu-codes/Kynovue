@@ -20,7 +20,7 @@ data class WatchProgress(
 }
 
 class LocalStore(context: Context) {
-    private val prefs = context.getSharedPreferences("kynovue_plus_store", Context.MODE_PRIVATE)
+    private val prefs = PrivateStore(context)
 
     fun getMyList(): List<KvTitle> {
         val raw = prefs.getString("my_list", "[]") ?: "[]"
@@ -58,7 +58,7 @@ class LocalStore(context: Context) {
         return current
     }
 
-    private fun saveMyList(items: List<KvTitle>) {
+    fun saveMyList(items: List<KvTitle>) {
         val arr = JSONArray()
         items.take(100).forEach {
             arr.put(
@@ -75,7 +75,7 @@ class LocalStore(context: Context) {
                 }
             )
         }
-        prefs.edit().putString("my_list", arr.toString()).apply()
+        prefs.putString("my_list", arr.toString())
     }
 
     fun getHistory(): List<WatchProgress> {
@@ -127,30 +127,27 @@ class LocalStore(context: Context) {
                 }
             )
         }
-        prefs.edit().putString("watch_history", arr.toString()).apply()
+        prefs.putString("watch_history", arr.toString())
     }
 
     fun clearHistory() {
-        prefs.edit().remove("watch_history").apply()
+        prefs.remove("watch_history")
     }
 
     fun getAudioPref(): String = prefs.getString("audio_pref", "hi") ?: "hi"
 
     fun setAudioPref(lang: String) {
-        prefs.edit().putString("audio_pref", lang).apply()
+        prefs.putString("audio_pref", lang)
     }
 
     fun getCachedHomeJson(): String? = prefs.getString("cached_home_json", null)
 
     fun saveCachedHomeJson(json: String) {
         if (json.isNotBlank()) {
-            prefs.edit().putString("cached_home_json", json).apply()
+            prefs.putString("cached_home_json", json)
         }
     }
 
-    fun getSavedCookie(name: String): String = prefs.getString("cookie_$name", "") ?: ""
-
-    fun saveCookie(name: String, value: String) {
-        prefs.edit().putString("cookie_$name", value).apply()
-    }
+    fun marker(key: String) = prefs.getString(key, null)?.toLongOrNull() ?: 0L
+    fun mark(key: String, ms: Long) = prefs.putString(key, ms.toString())
 }

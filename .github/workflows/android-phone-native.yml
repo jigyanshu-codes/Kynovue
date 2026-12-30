@@ -7,6 +7,9 @@ on:
       - 'android-phone/**'
       - '.github/workflows/android-phone-native.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,9 +24,11 @@ jobs:
           gradle-version: '8.9'
       - name: Build Native Kynovue+ Phone APK (Kotlin + Compose + Media3)
         working-directory: android-phone
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
       - name: Upload Kynovue+ Phone APK
         uses: actions/upload-artifact@v4
         with:
-          name: KynovuePlus-Phone-APK
-          path: android-phone/app/build/outputs/apk/debug/app-debug.apk
+          name: KynovuePlus-Phone-Unsigned
+          if-no-files-found: error
+          retention-days: 3
+          path: android-phone/app/build/outputs/apk/release/app-release-unsigned.apk

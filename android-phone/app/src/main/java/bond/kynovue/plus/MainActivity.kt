@@ -81,6 +81,7 @@ private val GENRES = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KynovueApi.initialize(applicationContext)
         // Share KynovueApi's pooled OkHttpClient with Coil + fast memory/disk cache + SVG decoder
         Coil.setImageLoader(
             ImageLoader.Builder(this)

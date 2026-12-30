@@ -56,7 +56,7 @@ import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
-import coil.disk.DiskCache
+import android.content.Intent
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
@@ -86,10 +86,26 @@ private val GENRES = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private var route by mutableStateOf("")
+    private fun navigate(source:Intent) {
+        val uri=source.data
+        route=when {
+            source.action==Intent.ACTION_VIEW && uri?.scheme=="https" && uri.host=="kynovue.bond" &&
+                uri.encodedPath?.matches(Regex("/title/(tmdb-[mt]-)?[1-9][0-9]{0,17}"))==true -> uri.lastPathSegment.orEmpty()
+            source.action?.startsWith("bond.kynovue.plus.")==true -> source.action.orEmpty().substringAfterLast('.')
+                .takeIf {it in listOf("explore","new","list","settings")}.orEmpty()
+            else -> ""
+        }
+    }
+    override fun onNewIntent(intent:Intent) {
+        super.onNewIntent(intent)
+        navigate(intent)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        navigate(intent)
         KynovueApi.initialize(applicationContext)
-        // Share KynovueApi's pooled OkHttpClient with Coil + fast memory/disk cache + SVG decoder
+        // Share KynovueApi's pooled OkHttpClient with Coil + fast memory cache + SVG decoder
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient(KynovueApi.client)
@@ -98,14 +114,9 @@ class MainActivity : ComponentActivity() {
                         .maxSizePercent(0.25)
                         .build()
                 }
-                .diskCache {
-                    DiskCache.Builder()
-                        .directory(cacheDir.resolve("kv_images"))
-                        .maxSizeBytes(250L * 1024L * 1024L)
-                        .build()
-                }
+                .diskCachePolicy(coil.request.CachePolicy.DISABLED)
                 .components { add(SvgDecoder.Factory()) }
-                .crossfade(120)
+                .crossfade(false)
                 .build()
         )
         enableEdgeToEdge(
@@ -123,7 +134,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgObsidian) {
-                    KynovuePlusApp()
+                    KynovuePlusApp(route) { route="" }
                 }
             }
         }
@@ -132,7 +143,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KynovuePlusApp() {
+private fun KynovuePlusApp(route:String, consumed:()->Unit) {
     val context = LocalContext.current
     val store = remember(Account.id) { LocalStore(context, Account.id) }
     val scope = rememberCoroutineScope()
@@ -155,6 +166,20 @@ private fun KynovuePlusApp() {
     var activeTitle by remember { mutableStateOf<KvTitle?>(null) }
     var playRequest by remember { mutableStateOf<PlayRequest?>(null) }
 
+    LaunchedEffect(route) {
+        if(route.isEmpty()) return@LaunchedEffect
+        if(playRequest==null && !Account.login) {
+            activeTitle=null
+            when(route) {
+                "explore" -> currentTab=NavTab.EXPLORE
+                "new" -> currentTab=NavTab.NEW
+                "list" -> currentTab=NavTab.MY_LIST
+                "settings" -> currentTab=NavTab.SETTINGS
+                else -> activeTitle=KvTitle(route,"",poster=KynovueApi.BASE_URL+"/cover/"+route+".jpg")
+            }
+        }
+        consumed()
+    }
     fun loadHome() {
         scope.launch {
             if (home == null) homeLoading = true
@@ -450,7 +475,7 @@ private fun HomeScreen(
         return
     }
 
-        val features=remember(home) {
+    val features=remember(home) {
             (listOfNotNull(home?.featured)+home?.rows.orEmpty().filter {it.title.contains("Top 10",true)}.flatMap {it.items})
                 .distinctBy {it.id}.take(6)
         }
@@ -464,6 +489,14 @@ private fun HomeScreen(
                 val pager=androidx.compose.foundation.pager.rememberPagerState { features.size }
                 androidx.compose.foundation.pager.HorizontalPager(state=pager) { page ->
                     val hero=features[page]
+                    var logo by remember(hero.id) {mutableStateOf("")}
+                    var logoReady by remember(hero.id) {mutableStateOf(false)}
+                    LaunchedEffect(hero.id) {
+                        delay(250)
+                        val path=android.net.Uri.parse("/api/artwork").buildUpon().appendQueryParameter("id",hero.id)
+                            .appendQueryParameter("title",hero.title).appendQueryParameter("year",hero.year).appendQueryParameter("type",hero.type).build()
+                        logo=runCatching {fetch(path.toString()).optString("logo")}.getOrDefault("")
+                    }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -524,7 +557,10 @@ private fun HomeScreen(
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
+                        if(logo.startsWith("https://")) AsyncImage(model=logo,contentDescription=hero.title,
+                            modifier=Modifier.width(225.dp).height(if(logoReady) 80.dp else 1.dp),
+                            contentScale=ContentScale.Fit,onSuccess={logoReady=true})
+                        if(!logoReady) Text(
                             text = hero.title,
                             color = TextPrimary,
                             fontSize = 28.sp,
@@ -692,7 +728,7 @@ private fun ExploreScreen(
     onSelectTitle: (KvTitle) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var mediaType by remember { mutableStateOf("movie") }
+    var mediaType by remember { mutableStateOf("all") }
     var selectedGenre by remember { mutableStateOf("Trending") }
     var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -723,7 +759,7 @@ private fun ExploreScreen(
                 }
             }.getOrDefault(emptyList())
             ensureActive()
-            results=found.filter { it.type==if(mediaType=="movie") "m" else "t" }.distinctBy {it.id}
+            results=found.filter { mediaType=="all" || it.type==(if(mediaType=="movie") "m" else "t") }.distinctBy {it.id}
             loading = false
         }
     }
@@ -735,7 +771,12 @@ private fun ExploreScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(10.dp))
-        Text("Explore", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Explore", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            TextButton(enabled=results.isNotEmpty(),onClick={results.randomOrNull()?.let(onSelectTitle)}) {
+                Text("Pick for me",color=if(results.isEmpty()) TextMuted else Color(0xffff737a))
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
@@ -766,6 +807,8 @@ private fun ExploreScreen(
         if (query.isBlank()) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=mediaType=="all",onClick={mediaType="all"},label={Text("All")},
+                    colors=FilterChipDefaults.filterChipColors(selectedContainerColor=AccentRed,selectedLabelColor=Color.White,containerColor=SurfaceCard,labelColor=TextSecondary))
                 FilterChip(
                     selected = mediaType == "movie",
                     onClick = { mediaType = "movie" },
@@ -1099,10 +1142,7 @@ private fun TitleDetailSheet(
 
     LaunchedEffect(preview.id) {
         loading = true
-        // Prefetch movie stream silently in background so tapping Play is near-instant!
-        if (preview.type != "t") {
-            launch { runCatching { KynovueApi.resolveStream(preview.id) } }
-        }
+
         runCatching { KynovueApi.getTitleDetail(preview.id) }
             .onSuccess { d ->
                 detail = d
@@ -1207,7 +1247,7 @@ private fun TitleDetailSheet(
                     }
 
                     Button(
-                        onClick = { onToggleMyList(preview) },
+                        onClick = { onToggleMyList(if(d==null) preview else preview.copy(title=d.title,year=d.year,type=d.type,poster=d.poster,backdrop=d.backdrop)) },
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevated)
@@ -1516,9 +1556,10 @@ private fun KvImage(url: String, contentDescription: String, modifier: Modifier 
     AsyncImage(
         model = ImageRequest.Builder(context)
             .data(url)
+            .allowHardware(true)
             .addHeader("User-Agent", KynovueApi.USER_AGENT)
             .addHeader("Referer", "${KynovueApi.BASE_URL}/")
-            .crossfade(100)
+            .crossfade(false)
             .build(),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,

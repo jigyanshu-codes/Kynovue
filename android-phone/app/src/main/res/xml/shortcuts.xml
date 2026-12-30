@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="explore" android:shortcutShortLabel="@string/shortcut_explore">
+        <intent android:action="bond.kynovue.plus.explore" android:targetPackage="bond.kynovue.plus" android:targetClass="bond.kynovue.plus.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="new" android:shortcutShortLabel="@string/shortcut_new">
+        <intent android:action="bond.kynovue.plus.new" android:targetPackage="bond.kynovue.plus" android:targetClass="bond.kynovue.plus.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="list" android:shortcutShortLabel="@string/shortcut_list">
+        <intent android:action="bond.kynovue.plus.list" android:targetPackage="bond.kynovue.plus" android:targetClass="bond.kynovue.plus.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="settings" android:shortcutShortLabel="@string/shortcut_settings">
+        <intent android:action="bond.kynovue.plus.settings" android:targetPackage="bond.kynovue.plus" android:targetClass="bond.kynovue.plus.MainActivity"/>
+    </shortcut>
+</shortcuts>

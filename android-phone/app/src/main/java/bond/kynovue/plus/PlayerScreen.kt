@@ -707,8 +707,8 @@ fun PlayerScreen(
         }
 
         // Track / Quality / Subtitle selector overlay
-        if(stream!=null && errorMsg==null && activeSheet==TrackSheet.NONE)
-            Screening(player,request,store,showControls,positionMs,durationMs)
+        if(stream!=null && errorMsg==null)
+            Screening(player,request,store,showControls && activeSheet==TrackSheet.NONE,positionMs,durationMs)
         if (activeSheet != TrackSheet.NONE) {
             Box(
                 modifier = Modifier

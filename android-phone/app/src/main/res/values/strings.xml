@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Kynovue+</string>
+    <string name="shortcut_explore">Explore</string>
+    <string name="shortcut_new">New &amp; Popular</string>
+    <string name="shortcut_list">My List</string>
+    <string name="shortcut_settings">Settings</string>
 </resources>

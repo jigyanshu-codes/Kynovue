@@ -86,6 +86,8 @@ object KynovueApi {
     fun forgetSession() {
         synchronized(cookieStore) {
             cookieStore.clear()
+            streamCache.clear()
+            searchCache.clear()
             csrfToken = ""
             sessionReady = false
             vault?.remove("auth")
@@ -141,7 +143,7 @@ object KynovueApi {
         .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             val req = chain.request()
-            check(req.url.isHttps)
+            if(!req.url.isHttps) throw java.io.IOException("HTTPS required")
             val trusted = req.url.host == "kynovue.bond" && req.url.port == 443
             val clean = if (trusted) req else req.newBuilder()
                 .removeHeader("x-kv-token").removeHeader("Authorization").removeHeader("Cookie").build()
@@ -226,7 +228,7 @@ object KynovueApi {
             .header("Referer", "$BASE_URL/")
             .build()
         client.newCall(req).execute().use { res ->
-            if (res.code == 403 || res.code == 401) {
+            if (res.code == 403) {
                 ensureSession(force = true)
                 val retryReq = req.newBuilder().header("x-kv-token", csrfToken).build()
                 client.newCall(retryReq).execute().use { r2 ->
@@ -250,7 +252,7 @@ object KynovueApi {
             .header("Referer", "$BASE_URL/")
             .build()
         client.newCall(req).execute().use { res ->
-            if (res.code == 403 || res.code == 401) {
+            if (res.code == 403) {
                 ensureSession(force = true)
                 val retryReq = req.newBuilder().header("x-kv-token", csrfToken).build()
                 client.newCall(retryReq).execute().use { r2 ->
@@ -358,7 +360,7 @@ object KynovueApi {
 
     suspend fun getHome(store: LocalStore? = null): KvHome {
         val raw = getJson("/api/home")
-        store?.saveCachedHomeJson(raw)
+        withContext(Dispatchers.IO) {store?.saveCachedHomeJson(raw)}
         return parseHomeJson(raw)
     }
 

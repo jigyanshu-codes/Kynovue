@@ -10,8 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class PrivateStore(context: Context) {
-    private val prefs = context.getSharedPreferences("private_v1", Context.MODE_PRIVATE)
+internal class PrivateStore(context: Context, owner:String="") {
+    private val prefs = context.getSharedPreferences("private_v1"+owner.filter {it.isLetterOrDigit()}, Context.MODE_PRIVATE)
     private companion object {
         const val alias = "kynovue.phone.v1"
         val key: SecretKey by lazy {

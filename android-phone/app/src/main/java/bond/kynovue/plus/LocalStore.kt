@@ -19,8 +19,8 @@ data class WatchProgress(
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
-class LocalStore(context: Context) {
-    private val prefs = PrivateStore(context)
+class LocalStore(context: Context, owner:String="") {
+    private val prefs = PrivateStore(context,owner)
 
     fun getMyList(): List<KvTitle> {
         val raw = prefs.getString("my_list", "[]") ?: "[]"

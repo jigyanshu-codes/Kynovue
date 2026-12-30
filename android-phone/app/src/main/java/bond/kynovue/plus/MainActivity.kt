@@ -1,6 +1,12 @@
 package bond.kynovue.plus
 
 import android.os.Bundle
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -68,6 +74,7 @@ private val Hairline = Color(0x1FFFFFFF)
 private enum class NavTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
     EXPLORE("Explore", Icons.Default.Explore),
+    NEW("New", Icons.Default.Star),
     MY_LIST("My List", Icons.Default.Bookmark),
     SETTINGS("Settings", Icons.Default.Settings)
 }
@@ -127,7 +134,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun KynovuePlusApp() {
     val context = LocalContext.current
-    val store = remember { LocalStore(context) }
+    val store = remember(Account.id) { LocalStore(context, Account.id) }
     val scope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
@@ -141,9 +148,9 @@ private fun KynovuePlusApp() {
     var homeLoading by remember { mutableStateOf(home == null) }
     var homeError by remember { mutableStateOf<String?>(null) }
 
-    var myList by remember { mutableStateOf(store.getMyList()) }
-    var history by remember { mutableStateOf(store.getHistory()) }
-    var audioPref by remember { mutableStateOf(store.getAudioPref()) }
+    var myList by remember(store) { mutableStateOf(store.getMyList()) }
+    var history by remember(store) { mutableStateOf(store.getHistory()) }
+    var audioPref by remember(store) { mutableStateOf(store.getAudioPref()) }
 
     var activeTitle by remember { mutableStateOf<KvTitle?>(null) }
     var playRequest by remember { mutableStateOf<PlayRequest?>(null) }
@@ -154,7 +161,7 @@ private fun KynovuePlusApp() {
             homeError = null
             runCatching { KynovueApi.getHome(store) }
                 .onSuccess { home = it }
-                .onFailure { if (home == null) homeError = it.message ?: "Failed to connect" }
+                .onFailure { if (home == null) homeError = "Check your connection and try again." }
             homeLoading = false
         }
     }
@@ -163,6 +170,42 @@ private fun KynovuePlusApp() {
         loadHome()
     }
 
+    LaunchedEffect(Unit) {
+        runCatching { fetch("/api/auth/me") }.onSuccess { Account.load(it.optJSONObject("user")) }
+    }
+    LaunchedEffect(Account.id) {
+        val user=Account.user ?: return@LaunchedEffect
+        myList=user.titles("myList")
+        store.saveMyList(myList)
+        val remote=user.optJSONArray("watchHistory").objects()
+        withContext(Dispatchers.IO) {
+            for (h in remote.asReversed()) {
+                val key=h.optString("id")
+                if(key.isNotBlank() && history.none { it.parentId==key && it.updatedAt>=h.optLong("updatedAt") })
+                    store.saveProgress(WatchProgress(key,h.optString("playId",key),h.optString("title"),h.optString("subtitle"),
+                        KynovueApi.absoluteUrl(h.optString("backdrop").ifBlank {h.optString("poster")}),h.optString("type"),
+                        (h.optDouble("position",0.0)*1000).toLong(),(h.optDouble("duration",0.0)*1000).toLong(),h.optLong("updatedAt")))
+            }
+        }
+        history=store.getHistory()
+        Account.refresh()
+    }
+    fun toggle(title:KvTitle) {
+        if (Account.user==null) {
+            myList=store.toggleMyList(title)
+            return
+        }
+        val owner=Account.id
+        val remove=myList.any {it.id==title.id}
+        scope.launch {
+            val item=JSONObject().put("id",title.id).put("title",title.title).put("type",title.type)
+                .put("poster",title.poster).put("backdrop",title.backdrop).put("year",title.year)
+            runCatching { send("/api/user/mylist",JSONObject().put("item",item).put("action",if(remove) "remove" else "add")) }
+                .onSuccess { if(Account.id==owner) { myList=it.titles("myList");store.saveMyList(myList) } }
+                .onFailure { context.message("Couldn’t sync your list") }
+        }
+    }
+    BackHandler(activeTitle==null && playRequest==null && currentTab!=NavTab.HOME) {currentTab=NavTab.HOME}
     // Active full-screen landscape player
     playRequest?.let { req ->
         PlayerScreen(
@@ -228,7 +271,7 @@ private fun KynovuePlusApp() {
                     myList = myList,
                     onRetry = ::loadHome,
                     onSelectTitle = { activeTitle = it },
-                    onToggleMyList = { myList = store.toggleMyList(it) },
+                    onToggleMyList = ::toggle,
                     onPlay = { t ->
                         if (t.type == "t") {
                             // Series: open detail sheet so user gets Episode 1 / season picker cleanly
@@ -256,7 +299,9 @@ private fun KynovuePlusApp() {
                     onOpenSearch = { currentTab = NavTab.EXPLORE }
                 )
 
+                NavTab.NEW -> NewScreen { activeTitle=it }
                 NavTab.EXPLORE -> ExploreScreen(
+                    pool=home?.rows.orEmpty().flatMap {it.items},
                     onSelectTitle = { activeTitle = it }
                 )
 
@@ -313,7 +358,7 @@ private fun KynovuePlusApp() {
                 preview = preview,
                 store = store,
                 isInMyList = myList.any { it.id == preview.id },
-                onToggleMyList = { myList = store.toggleMyList(it) },
+                onToggleMyList = ::toggle,
                 onSelectSimilar = { activeTitle = it },
                 onPlay = { req ->
                     playRequest = req
@@ -322,6 +367,7 @@ private fun KynovuePlusApp() {
             )
         }
     }
+    if(Account.login) LoginDialog()
 }
 
 @Composable
@@ -591,8 +637,13 @@ private fun HomeScreen(
         }
 
         // Catalog Rows
-        home?.rows?.forEach { row ->
-            item(key = row.title) {
+        val rows=home?.rows.orEmpty().filterNot { it.title.startsWith("Continue Watching",true) }
+        val known=(history.map {it.parentId}+myList.map {it.id}).toSet()
+        val picks=rows.sortedByDescending { row->row.items.count { it.id in known } }
+            .filter {row->row.items.any {it.id in known}}.flatMap {it.items}.filter { it.id !in known }.distinctBy {it.id}.take(16)
+        val shelves=if(picks.isEmpty()) rows else listOf(KvRow("Picked for You",picks))+rows
+        shelves.forEachIndexed { index,row ->
+            item(key = "$index:"+row.title) {
                 val isTop10 = row.title.contains("Top 10", ignoreCase = true)
                 Column(modifier = Modifier.padding(top = 20.dp)) {
                     SectionHeader(row.title)
@@ -616,29 +667,42 @@ private fun HomeScreen(
 
 @Composable
 private fun ExploreScreen(
+    pool:List<KvTitle>,
     onSelectTitle: (KvTitle) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var mediaType by remember { mutableStateOf("movie") }
-    var selectedGenre by remember { mutableStateOf("Action") }
+    var selectedGenre by remember { mutableStateOf("Trending") }
     var results by remember { mutableStateOf<List<KvTitle>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var hasSearched by remember { mutableStateOf(false) }
 
-    LaunchedEffect(query, mediaType, selectedGenre) {
+    var groups by remember {mutableStateOf(emptyList<Pair<String,String>>())}
+    var group by remember {mutableStateOf("genre")}
+    LaunchedEffect(Unit) { groups=runCatching { facets() }.getOrDefault(emptyList()) }
+    LaunchedEffect(query, mediaType, selectedGenre,group) {
         if (query.isNotBlank()) {
             // No local preview flash — show spinner cleanly and display final deduplicated results once.
             loading = true
             hasSearched = false
             delay(400)
             val remote = runCatching { KynovueApi.search(query) }.getOrDefault(emptyList())
-            results = remote
+            ensureActive()
+            results = remote.ifEmpty {fuzzy(query,pool)}
             hasSearched = true
             loading = false
         } else {
             hasSearched = false
             loading = true
-            results = runCatching { KynovueApi.getGenre(selectedGenre, mediaType) }.getOrDefault(emptyList())
+            val found=runCatching {
+                when {
+                    selectedGenre=="Trending" -> fetch("/api/trending").titles("items")
+                    selectedGenre.startsWith("/") -> category(selectedGenre)
+                    else -> KynovueApi.getGenre(selectedGenre,mediaType)
+                }
+            }.getOrDefault(emptyList())
+            ensureActive()
+            results=found.filter { it.type==if(mediaType=="movie") "m" else "t" }.distinctBy {it.id}
             loading = false
         }
     }
@@ -705,15 +769,24 @@ private fun ExploreScreen(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(GENRES) { g ->
-                    val sel = selectedGenre == g
+            Row(horizontalArrangement=Arrangement.spacedBy(15.dp)) {
+                for ((key,label) in listOf("genre" to "Genres","language" to "Audio","collection" to "Collections")) {
+                    Text(label,color=if(group==key) Color.White else TextMuted,fontWeight=FontWeight.Bold,
+                        modifier=Modifier.clickable {group=key;selectedGenre=groups.firstOrNull {it.first.startsWith("/$key/")}?.first?:"Trending"}.padding(vertical=10.dp))
+                }
+            }
+            key(group) { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val choices=groups.filter {it.first.startsWith("/$group/")}.ifEmpty {
+                    if(group=="genre") GENRES.map {it to it} else emptyList()
+                }
+                items(listOf("Trending" to "Trending")+choices) { (path,g) ->
+                    val sel = selectedGenre == path
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (sel) Color.White else SurfaceCard)
                             .border(1.dp, if (sel) Color.White else Hairline, RoundedCornerShape(20.dp))
-                            .clickable { selectedGenre = g }
+                            .clickable { selectedGenre = path }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
@@ -724,7 +797,7 @@ private fun ExploreScreen(
                         )
                     }
                 }
-            }
+            } }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -864,19 +937,36 @@ private fun SettingsScreen(
     onClearHistory: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context=LocalContext.current
     var statusText by remember { mutableStateOf("Tap to check") }
     var statusOk by remember { mutableStateOf<Boolean?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            .statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(10.dp))
         Text("Settings", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
 
+        val accountScope=rememberCoroutineScope()
+        Text(Account.user?.optString("name") ?: "Guest profile",fontWeight=FontWeight.Bold,fontSize=18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("Sync My List, viewing progress and reminders.",color=TextSecondary,fontSize=13.sp)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick={
+                if(Account.user==null) Account.login=true
+                else accountScope.launch {
+                    runCatching { send("/api/auth/logout",JSONObject()) }
+                    KynovueApi.forgetSession()
+                    Account.load(null)
+                }
+            }) {Text(if(Account.user==null) "Sign in" else "Sign out",color=Color.White)}
+            OutlinedButton(onClick={ context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(KynovueApi.BASE_URL))) }) { Text("Website",color=Color.White) }
+        }
+        Spacer(Modifier.height(18.dp))
         Text("Default Audio Language", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1051,7 +1141,7 @@ private fun TitleDetailSheet(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                val saved = store.getProgressFor(preview.id)
+                val saved = remember(preview.id) {store.getHistory().firstOrNull {it.parentId==preview.id}}
                 val firstPlayId = if (d?.type == "t" && episodes.isNotEmpty()) episodes.first().id else preview.id
                 val firstSub = if (d?.type == "t" && episodes.isNotEmpty()) "E${episodes.first().ep} • ${episodes.first().title}" else ""
 
@@ -1064,9 +1154,9 @@ private fun TitleDetailSheet(
                             onPlay(
                                 PlayRequest(
                                     parentId = preview.id,
-                                    playId = firstPlayId,
+                                    playId = saved?.playId ?: firstPlayId,
                                     title = d?.title ?: preview.title,
-                                    subtitle = firstSub,
+                                    subtitle = saved?.subtitle ?: firstSub,
                                     backdrop = d?.backdrop ?: preview.backdrop,
                                     type = d?.type ?: preview.type
                                 )
@@ -1108,6 +1198,13 @@ private fun TitleDetailSheet(
                     LinearProgressIndicator(color = AccentRed, trackColor = Hairline, modifier = Modifier.fillMaxWidth())
                 }
 
+                val shareContext=LocalContext.current
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={ shareContext.shareLink(KynovueApi.BASE_URL+"/title/"+android.net.Uri.encode(preview.id)) }) {
+                        Text("Share ↗",color=Color.White)
+                    }
+                    if (d!=null && d.type=="t") Reminder(d.id,d.title,detail=d)
+                }
                 if (!d?.desc.isNullOrBlank()) {
                     Spacer(Modifier.height(14.dp))
                     Text(d!!.desc, color = Color(0xFFD4D4D8), fontSize = 14.sp, lineHeight = 20.sp)
@@ -1254,7 +1351,7 @@ private fun SectionHeader(title: String, padded: Boolean = true) {
 }
 
 @Composable
-private fun LandscapeCard(item: KvTitle, onClick: () -> Unit) {
+internal fun LandscapeCard(item: KvTitle, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(172.dp)
@@ -1391,7 +1488,7 @@ private fun KvImage(url: String, contentDescription: String, modifier: Modifier 
             .data(url)
             .addHeader("User-Agent", KynovueApi.USER_AGENT)
             .addHeader("Referer", "${KynovueApi.BASE_URL}/")
-            .crossfade(true)
+            .crossfade(100)
             .build(),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,

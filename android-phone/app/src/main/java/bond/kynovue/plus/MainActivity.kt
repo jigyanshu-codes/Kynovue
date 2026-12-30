@@ -383,6 +383,53 @@ private fun KynovuePlusApp(route:String, consumed:()->Unit) {
     if(Account.login) LoginDialog()
 }
 
+// Share successful lookups between the billboard and the sheet. Coil caches the pixels.
+private val titleLogos = android.util.LruCache<String, String>(80)
+
+@Composable
+private fun TitleLogo(id: String, title: String, year: String, type: String, billboard: Boolean = false) {
+    var url by remember(id) { mutableStateOf(titleLogos.get(id)) }
+    LaunchedEffect(id, title, year, type) {
+        if (title.isBlank() || url != null) return@LaunchedEffect
+        if (billboard) delay(250)
+        val path = android.net.Uri.parse("/api/artwork").buildUpon()
+            .appendQueryParameter("id", id).appendQueryParameter("title", title)
+            .appendQueryParameter("year", year).appendQueryParameter("type", type).build()
+        val result = runCatching { fetch(path.toString()).optString("logo") }.getOrNull()
+        if (result != null && result.startsWith("https://")) {
+            titleLogos.put(id, result)
+            url = result
+        }
+    }
+
+    val alignment = if (billboard) Alignment.Center else Alignment.BottomStart
+    Box(Modifier.fillMaxWidth().heightIn(min = if (billboard) 84.dp else 66.dp), contentAlignment = alignment) {
+        val logo = url
+        var ready by remember(id, logo) { mutableStateOf(false) }
+        if (logo != null) {
+            val context = LocalContext.current
+            val model = remember(logo, context) {
+                ImageRequest.Builder(context).data(logo).size(840, 320).crossfade(false).build()
+            }
+            AsyncImage(
+                model = model, contentDescription = title, alignment = alignment,
+                modifier = Modifier.width(if (billboard) 238.dp else 246.dp).height(if (billboard) 82.dp else 66.dp),
+                contentScale = ContentScale.Fit,
+                onSuccess = { ready = true },
+                onError = {
+                    ready = false
+                    titleLogos.remove(id)
+                }
+            )
+        }
+        if (!ready) Text(
+            text = title, color = TextPrimary, fontSize = 28.sp, lineHeight = 32.sp,
+            fontWeight = if (billboard) FontWeight.Black else FontWeight.Bold,
+            maxLines = if (billboard) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 private fun BrandWordmark(modifier: Modifier = Modifier) {
     Row(modifier,verticalAlignment=Alignment.CenterVertically) {
@@ -453,14 +500,6 @@ private fun HomeScreen(
                 val pager=androidx.compose.foundation.pager.rememberPagerState { features.size }
                 androidx.compose.foundation.pager.HorizontalPager(state=pager) { page ->
                     val hero=features.getOrNull(page) ?: return@HorizontalPager
-                    var logo by remember(hero.id) {mutableStateOf("")}
-                    var logoReady by remember(hero.id) {mutableStateOf(false)}
-                    LaunchedEffect(hero.id) {
-                        delay(250)
-                        val path=android.net.Uri.parse("/api/artwork").buildUpon().appendQueryParameter("id",hero.id)
-                            .appendQueryParameter("title",hero.title).appendQueryParameter("year",hero.year).appendQueryParameter("type",hero.type).build()
-                        logo=runCatching {fetch(path.toString()).optString("logo")}.getOrDefault("")
-                    }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -519,19 +558,7 @@ private fun HomeScreen(
                             .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(Modifier.fillMaxWidth().height(84.dp),contentAlignment=Alignment.Center) {
-                            if(logo.startsWith("https://")) {
-                                val ctx=LocalContext.current
-                                val model=remember(logo) {
-                                    ImageRequest.Builder(ctx).data(logo).size(840,320).crossfade(false).build()
-                                }
-                                AsyncImage(model=model,contentDescription=hero.title,
-                                    modifier=Modifier.width(238.dp).height(82.dp),
-                                    contentScale=ContentScale.Fit,onSuccess={logoReady=true})
-                            }
-                            if(!logoReady) Text(hero.title,color=TextPrimary,fontSize=28.sp,fontWeight=FontWeight.Black,
-                                maxLines=2,overflow=TextOverflow.Ellipsis)
-                        }
+                        TitleLogo(hero.id, hero.title, hero.year, hero.type, billboard = true)
                         Spacer(Modifier.height(6.dp))
                         val meta = listOfNotNull(
                             hero.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
@@ -1118,15 +1145,9 @@ private fun TitleDetailSheet(
                     .padding(12.dp).size(ActionHeight).glass()) {
                     Glyph(R.drawable.kv_close,"Close",Modifier.size(18.dp),Color.White)
                 }
-                Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=158.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=128.dp)) {
                     val d = detail
-                    Text(
-                        text = d?.title ?: preview.title,
-                        color = TextPrimary,
-                        fontSize = 28.sp,
-                        lineHeight = 32.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    TitleLogo(preview.id, d?.title ?: preview.title, d?.year ?: preview.year, d?.type ?: preview.type)
                     Spacer(Modifier.height(6.dp))
                     val meta = listOfNotNull(
                         (d?.rating ?: preview.rating).takeIf { it.isNotBlank() }?.let { "★ $it" },
